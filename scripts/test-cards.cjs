@@ -12,7 +12,7 @@ const edits={
   'jelly-curtain-card':{name:'Example',mode:'layered',slat_control:true,layers:{entity:'cover.fixture',name:'Sheer',role:'day'}},
   'jelly-device-card':{entity:'fan.fixture',name:'Example',connectivity_entity:'binary_sensor.connected',card_units:4},
   'jelly-group-toggle-card':{entity:'group.fixture',name:'Example',dense:true},
-  'jelly-image-card':{name:'Example',fit:'contain',borderless:true},
+  'jelly-image-card':{name:'Example',fit:'contain',position:'right top',card_units:3},
   'jelly-knob-card':{entity:'light.fixture',step:5,reverse:true},
   'jelly-placeholder-card':{widget:'Example',missing:'Test integration',rows:4},
   'jelly-printer-card':{entity:'sensor.fixture_status'},

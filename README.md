@@ -22,7 +22,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set closure presets, move manually and toggle slats. |
 | Device | jelly-device-card.js | Read-only entity status with optional connectivity and image. |
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
-| Image | jelly-image-card.js | Choose a local image URL, fit and border style. |
+| Image | jelly-image-card.js | Upload, browse media or enter a URL. Choose Card or Naked, fit and alignment. |
 | Knob | jelly-knob-card.js | Choose a dimmer, fan, climate device or number. A second climate entity can share commands. |
 | Placeholder | jelly-placeholder-card.js | Reserve space while a device is being set up. |
 | Printer | jelly-printer-card.js | Choose the connected printer status sensor and an image. |
@@ -38,6 +38,14 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 The collection implements cards. Dashboard arrangements, scripts, helpers, device credentials and integrations stay in your own installation. Never put passwords, access tokens or private call credentials into card options or public web files.
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
+
+## Image
+
+Select an image in the Home Assistant media picker, upload one or enter a URL such as `/local/logo.png`. Choose **Card** for the rounded Jelly background or **Naked** for a transparent surface. Use artwork with transparency to let the dashboard show through.
+
+**Contain** keeps the whole image visible. **Cover** fills the available space and crops the edges. Alignment positions the image when space remains or controls which part stays visible when cropping. **Stretch** fills both dimensions and can distort proportions. Set the height in grid units and add alt text for meaningful images. The dashboard editor previews changes as you make them.
+
+Existing image paths, `borderless` and `fit: fill` still work. A missing file displays “Image unavailable”. Select a working image to replace it.
 
 ## Migrating from HVAC
 
