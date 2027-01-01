@@ -1,18 +1,18 @@
 <ha-card><article class="card">
   <header><span class="badge"><ha-icon icon="mdi:printer-3d"></ha-icon></span>
     <div class="info"><div class="title t-h2"></div></div>
+    <button type="button" class="command" hidden></button>
   </header>
   <div class="details">
     <img class="printer" alt="" draggable="false" hidden>
     <div class="readings">
       <div class="status" role="status"></div>
+      <div class="alert" hidden><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span></span></div>
+      <div class="stage" hidden></div>
       <div class="job" hidden>
         <div class="percent"></div><progress max="100" aria-label="Print progress"></progress>
         <div class="remaining"></div>
       </div>
-      <div class="alert" hidden><ha-icon icon="mdi:alert-circle-outline"></ha-icon><span></span></div>
-      <div class="clear" hidden><ha-icon icon="mdi:check-circle-outline"></ha-icon>No alerts</div>
-      <footer><span>Last print</span><strong></strong></footer>
     </div>
   </div>
 </article></ha-card>

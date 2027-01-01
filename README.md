@@ -20,14 +20,14 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Camera | jelly-camera-card.js | Choose a default camera and optional additional cameras. Switch on the card or in live view. |
 | Clock | jelly-clock-card.js | Date first, with optional time, time zone and a live or fixed subtitle. |
 | Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set closure presets, move manually and toggle slats. |
-| Device | jelly-device-card.js | Select a toggle, image and up to four action shortcuts. |
+| Device | jelly-device-card.js | Read-only entity status with optional connectivity and image. |
 | Generic | jelly-generic-card.js | A simple toggle with an optional display name. |
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
 | HVAC | jelly-hvac-card.js | Set a climate entity and temperature rail options. |
 | Image | jelly-image-card.js | Choose a local image URL, fit and border style. |
 | Knob | jelly-knob-card.js | Choose a dimmer, fan, climate device or number. A second climate entity can share commands. |
 | Placeholder | jelly-placeholder-card.js | Reserve space while a device is being set up. |
-| Printer | jelly-printer-card.js | Choose a status sensor and optional progress, time, alert and image settings. |
+| Printer | jelly-printer-card.js | Choose the connected printer status sensor and an image. |
 | Scene | jelly-scene-card.js | Order scenes or scripts and optionally track the selection in an HA helper. |
 | Sensor Graph | jelly-sensor-graph.js | Select one or two numeric sensors and a history range. Chart.js is bundled. |
 | SIP | jelly-sip-card.js | Add named destinations. The device must support the configured URI handler. No numbers are supplied. |
@@ -41,9 +41,17 @@ The collection implements cards. Dashboard arrangements, scripts, helpers, devic
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
 
+## Device and Printer
+
+Device is a status display. Existing power and shortcut settings have no effect. Select an entity, optional name, connectivity sensor and image. A local picture is reduced in the browser and saved in the dashboard. An unavailable image falls back to an icon.
+
+Printer uses a printer integration already connected to Home Assistant. Keep account and API credentials in that integration. Select its status sensor and choose a picture. Existing dashboard mappings are supported. Automatic discovery matches a shared entity prefix such as `sensor.example_status`, `sensor.example_progress`, `sensor.example_remaining`, `sensor.example_current_stage`, `sensor.example_alert` and `binary_sensor.example_spaghetti_detected`. The card displays reported stages and faults. It does not analyse camera images. Offline or missing status hides the current job.
+
+Only administrators see Pause while printing or Resume while paused, and only with matching `button.example_pause` and `button.example_resume` entities on the same registered printer. The card calls the integration's button service. Enforce permissions in the backend as well. Read-only integrations remain display-only.
+
 ## Script shortcuts
 
-In Device or Knob, select a script as a shortcut. Scroll to the matching **Shortcut inputs** section. Home Assistant supplies the script’s published controls, such as an entity picker or a number slider. For an extra variable, enter its name, choose Text, Number, Switch, List or Group, and press **Add input**. Set its value and save the card. Changing the shortcut to a different script clears its previous inputs. Existing saved parameters load automatically.
+In Knob, select a script as a shortcut. Scroll to the matching **Shortcut inputs** section. Home Assistant supplies the script’s published controls, such as an entity picker or a number slider. For an extra variable, enter its name, choose Text, Number, Switch, List or Group, and press **Add input**. Set its value and save the card. Changing the shortcut to a different script clears its previous inputs. Existing saved parameters load automatically.
 
 
 ## Clock

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({channel:process.env.JELLY_BROWSER || "chrome"});
   try {
-    for (const kind of ["device","knob"]) {
+    for (const kind of ["knob"]) {
       const page = await browser.newPage();
       const tag = "jelly-" + kind + "-card";
       await page.addScriptTag({path:path.resolve(__dirname,"../dist/cards/"+tag+".js"),type:"module"});
