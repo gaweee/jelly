@@ -250,3 +250,28 @@ ha-card {
 .scene-btn[data-placeholder="true"]:active {
   opacity: 0.55;
 }
+
+.card { position: relative; }
+.scene-btn[aria-disabled="true"] { opacity:.48; cursor:default; }
+.scene-btn[aria-busy="true"] .scene-icon { outline:2px solid var(--jelly-on); }
+.scene-btn:focus-visible { outline:2px solid var(--jelly-on); border-radius:10px; }
+.feedback:not(:empty) {
+  position:absolute; top:4px; right:8px; z-index:2; pointer-events:none;
+  background:var(--jelly-surface); color:var(--jelly-text);
+  padding:4px 8px; border-radius:6px; font-size:12px;
+}
+.card[data-position="horizontal"] { flex-direction:column; }
+.card[data-position="horizontal"] .header {
+  writing-mode:horizontal-tb; transform:none; padding:8px 14px 2px;
+  max-width:none; justify-content:flex-start;
+}
+.card[data-position="vertical"] { flex-direction:row; }
+.card[data-position="vertical"] .header {
+  writing-mode:vertical-rl; transform:rotate(180deg); padding:12px 6px;
+  justify-content:center; max-width:32px; overflow:hidden;
+}
+.card[data-position="vertical"] .scene-viewport { min-width:0; }
+@container scene-card (max-height:135px) {
+  .card[data-position="horizontal"] .scene-icon { height:34px; width:34px; }
+  .card[data-position="horizontal"] .scene-list { padding-bottom:2px; }
+}

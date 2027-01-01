@@ -54,6 +54,8 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
 
       if (!Array.isArray(config.entries)) config = { ...config, entries: [] };
 
+      this._resetFeedback();
+      this._selection = null;
       this.config = config;
       await this._ensureAssets();
       this._applyCardDimensions();
@@ -70,20 +72,36 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
       this.$fadeHint = this.qs(".fade-hint");
 
       // Watch scroll to toggle fade-hint visibility
-      this.$sceneList.addEventListener("scroll", () => this._updateFadeHint());
+      this.$sceneList.onscroll = () => this._updateFadeHint();
+      this._lastSceneKey = null;
     }
 
     render() {
       if (!this.hass || !this.config || !this.$card) return;
 
       // Title
+      this.$card.dataset.position = this.config.title_position || "auto";
       this.$title.textContent = this.config.name || "Scenes";
 
       // Gather configured scenes
       const scenes = this._getScenes();
 
-      // Determine active scene from tracker entity
-      const activeSceneId = this._getActiveSceneId();
+      // The tracker may break ties, but it cannot override a mismatched light.
+      const matching = scenes.filter(scene => this._matches(scene));
+      const pending = this._pending;
+      if (pending?.accepted && matching.some(s => s.entityId === pending.id)) {
+        this._pending = null;
+        clearTimeout(this._waitTimer);
+      }
+      const tracker = this.config.entity ? this.stateObj(this.config.entity)?.state : null;
+      if (tracker !== this._trackerValue) {
+        this._trackerValue = tracker;
+        this._selection = null;
+      }
+      const preferred = this._selection || tracker;
+      const active = this._pending ? null : matching.length === 1 ? matching[0]
+        : matching.find(scene => scene.entityId === preferred);
+      this.qs(".feedback").textContent = this._message || "";
 
       // Rebuild buttons if scene list changed
       const sceneKey = JSON.stringify(scenes);
@@ -97,7 +115,13 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
         const btn = this.$sceneList.children[index];
         if (!btn) return;
 
-        const isActive = activeSceneId && scene.entityId === activeSceneId;
+        const isActive = scene === active;
+        const reason = this._disabledReason(scene);
+        btn.setAttribute("aria-disabled", String(!!reason));
+        btn.setAttribute("aria-pressed", String(isActive));
+        btn.setAttribute("aria-busy", String(this._pending?.id === scene.entityId));
+        btn.tabIndex = reason ? -1 : 0;
+        btn.title = reason || "";
         btn.setAttribute("data-active", isActive ? "true" : "false");
 
         // Update name from HA entity
@@ -109,7 +133,7 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
         const memberIds = entity?.attributes?.entity_id || [];
         const countEl = btn.querySelector(".scene-count");
         if (countEl) {
-          countEl.textContent = memberIds.length
+          countEl.textContent = reason ? "Unavailable" : this._pending?.id === scene.entityId ? "Applying…" : memberIds.length
             ? `${memberIds.length} ${memberIds.length === 1 ? 'entity' : 'entities'}`
             : "";
         }
@@ -133,6 +157,8 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
           name: e.name,
           icon: e.icon,
           placeholder: e.placeholder || null,
+          on: Array.isArray(e.match_on) ? e.match_on : [],
+          off: Array.isArray(e.match_off) ? e.match_off : [],
         }));
     }
 
@@ -142,16 +168,41 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
         || scene.entityId.split(".").pop().replace(/_/g, " ");
     }
 
-    /**
-     * Read the active scene from the tracker entity.
-     */
-    _getActiveSceneId() {
-      const tracker = this.config.entity ? this.stateObj(this.config.entity) : null;
-      const val = tracker?.state;
-      // Tracker holds a scene/script entity ID
-      if (val && /^(scene|script)\./.test(val)) return val;
-      // No usable tracker value: keep the last successful local activation
-      return this._localActiveId || null;
+    _disabledReason(scene) {
+      const entity = this.stateObj(scene.entityId);
+      if (scene.placeholder) return scene.placeholder;
+      // A scene can legitimately be "unknown" before its first activation.
+      if (!entity || entity.state === "unavailable" || this.hass?.connected === false)
+        return "Action unavailable";
+      if (scene.on.some(id => scene.off.includes(id))) return "Conflicting light settings";
+      if ([...scene.on,...scene.off].some(id => !["on","off"].includes(this.stateObj(id)?.state)))
+        return "Light unavailable";
+      return "";
+    }
+
+    _matches(scene) {
+      return !!(scene.on.length || scene.off.length) && !this._disabledReason(scene) &&
+        scene.on.every(id => this.stateObj(id).state === "on") &&
+        scene.off.every(id => this.stateObj(id).state === "off");
+    }
+
+    _resetFeedback() {
+      clearTimeout(this._waitTimer);
+      clearTimeout(this._messageTimer);
+      clearTimeout(this._requestTimer);
+      this._pending = null;
+      this._message = "";
+      this._request = null;
+    }
+
+    _notify(message) {
+      clearTimeout(this._messageTimer);
+      this._message = message;
+      this.render();
+      this._messageTimer = setTimeout(() => {
+        this._message = "";
+        this.render();
+      },3500);
     }
 
     /**
@@ -200,7 +251,15 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
           return;
         }
 
+        btn.setAttribute("role","button");
+        btn.onkeydown = ev => {
+          if (!ev.repeat && ["Enter"," "].includes(ev.key)) {
+            ev.preventDefault();
+            this._activateScene(scene.entityId);
+          }
+        };
         const cleanup = this.bindInteractions(btn, {
+          doubleTime: 0,
           onTap: () => this._activateScene(scene.entityId)
         });
         this._sceneCleanups.push(cleanup);
@@ -213,52 +272,54 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
      * Activate a scene and optionally write to the active-scene tracker.
      */
     async _activateScene(entityId) {
-      // Fire the scene (or script); only report feedback once it succeeded
-      if (this._activating || !this.hass?.callService || !this.stateObj(entityId)
-          || this.stateObj(entityId).state === "unavailable") return;
-      this._activating = true;
-      const fireDomain = entityId.startsWith("script.") ? "script" : "scene";
+      const scene = this._getScenes().find(s => s.entityId === entityId && !s.placeholder);
+      if (!scene || this._request || !this.hass?.callService || this.isEditorPreview() ||
+          this._disabledReason(scene) || this._pending?.id === entityId) return;
+      this._resetFeedback();
+      const request = this._request = this._pending = {id:entityId};
+      const tracker = this.config.entity;
+      this._requestTimer = setTimeout(() => {
+        if (this._request !== request) return;
+        this._resetFeedback();
+        this._notify(request.accepted ? "Tracker unavailable" : "Action not confirmed");
+      },10000);
+      this.render();
       try {
-        await this.callService(fireDomain, "turn_on", { entity_id: entityId });
-      } catch (err) {
-        // Failure: leave the previous highlight untouched
-        this._activating = false;
-        this.$title.textContent = (this.config.name || "Scenes") + " · Action failed";
-        console.warn("Jelly Scene: activation failed", entityId, err);
+        await this.callService(entityId.split(".")[0], "turn_on", {entity_id:entityId});
+      } catch {
+        if (this._request !== request) return;
+        this._resetFeedback();
+        this._notify("Action failed");
         return;
       }
-
-      // Highlight the activated scene
-      this._localActiveId = entityId;
-      this.$sceneList.querySelectorAll(".scene-btn").forEach((btn) => {
-        btn.setAttribute(
-          "data-active",
-          btn.dataset.entity === entityId ? "true" : "false"
-        );
-      });
-
-      // Write to tracker entity if configured (after the action succeeded)
-      if (this.config.entity) {
-        const domain = this.config.entity.split(".")[0];
-        try {
-          if (domain === "input_text") {
-            await this.callService("input_text", "set_value", {
-              entity_id: this.config.entity,
-              value: entityId
-            });
-          } else if (domain === "input_select") {
-            await this.callService("input_select", "select_option", {
-              entity_id: this.config.entity,
-              option: entityId
-            });
-          }
-        } catch (err) {
-          // Scene ran; only the tracker write failed — keep the local highlight
-          this.$title.textContent = (this.config.name || "Scenes") + " · Tracker unavailable";
-          console.warn("Jelly Scene: tracker update failed", this.config.entity, err);
+      if (this._request !== request) return;
+      this._selection = entityId;
+      request.accepted = true;
+      if (scene.on.length || scene.off.length) {
+        this._waitTimer = setTimeout(() => {
+          if (this._pending !== request) return;
+          this._pending = null;
+          this._notify("Lights did not match");
+        },5000);
+        this.render();
+      } else {
+        this._pending = null;
+        this._notify("Action sent");
+      }
+      try {
+        if (tracker?.startsWith("input_text.")) {
+          await this.callService("input_text","set_value",{entity_id:tracker,value:entityId});
+        } else if (tracker?.startsWith("input_select.")) {
+          await this.callService("input_select","select_option",{entity_id:tracker,option:entityId});
+        }
+      } catch {
+        if (this._request === request) this._notify("Tracker unavailable");
+      } finally {
+        if (this._request === request) {
+          clearTimeout(this._requestTimer);
+          this._request = null;
         }
       }
-      this._activating = false;
     }
 
     /**
@@ -273,6 +334,7 @@ if (!customElements.get("jelly-scene-card")) customElements.define(
     }
 
     disconnectedCallback() {
+      this._resetFeedback();
       this._sceneCleanups?.forEach((fn) => fn());
       this._sceneCleanups = [];
       super.disconnectedCallback();

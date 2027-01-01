@@ -25,7 +25,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Image | jelly-image-card.js | Upload, browse media or enter a URL. Choose Card or Naked, fit and alignment. |
 | Knob | jelly-knob-card.js | Choose a dimmer, fan, climate device or number. A second climate entity can share commands. |
 | Printer | jelly-printer-card.js | Choose the connected printer status sensor and an image. |
-| Scene | jelly-scene-card.js | Order scenes or scripts and optionally track the selection in an HA helper. |
+| Scene | jelly-scene-card.js | Arrange scenes and scripts. Choose which lights and switches confirm each preset. |
 | Sensor Graph | jelly-sensor-graph.js | Select one or two numeric sensors and a history range. Chart.js is bundled. |
 | SIP | jelly-sip-card.js | Add named destinations. The device must support the configured URI handler. No numbers are supplied. |
 | Solar | jelly-solar-card.js | Choose live power, today's production and optional consumption sensors. |
@@ -37,6 +37,16 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 The collection implements cards. Dashboard arrangements, scripts, helpers, device credentials and integrations stay in your own installation. Never put passwords, access tokens or private call credentials into card options or public web files.
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
+
+## Scene
+
+Add a scene or script and expand its row. Select the lights and switches that must be **on** and those that must be **off**. These lists only check the result. The scene or script still controls the devices. Include both lists when the exact combination matters. For example, Movie can require a lamp on and the ceiling lights off.
+
+A button highlights when all its listed states match, including after a manual change or reload. The check compares on and off only. An unavailable device disables the affected button. If both lists are empty, the button gives action feedback without a persistent highlight. A preset gets up to five seconds to match after the service responds.
+
+An optional input text or input select helper remembers the selected scene or script ID to break ties between matching presets. Its value cannot override a mismatched light. For an input select, include the full IDs in the options. A tracker failure does not rerun the scene.
+
+Choose Automatic, Horizontal or Vertical for the title. Use the row arrows to reorder entries.
 
 ## Knob
 
