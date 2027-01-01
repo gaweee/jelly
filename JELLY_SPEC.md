@@ -164,18 +164,15 @@ Weather card with inline SVG icons and forecast strip.
 
 ### jelly-sensor-graph
 
-Sensor history chart with Chart.js and latest-value pill.
+Chart.js is bundled. One or two numeric sensors share a time axis.
 
-**Config:** `entity` (required, sensor), `name`, `range` (24h/3d/5d/7d, default "3d")
-**Range presets:** 24h=24 buckets, 3d=24 buckets, 5d=20 buckets, 7d=21 buckets
-**Behavior:**
-- Chart.js v4 loaded lazily from CDN
-- History: WebSocket `history/history_during_period` → REST API fallback; handles compressed WS format
-- O(n) single-pass downsampling into fixed buckets (`Float64Array` + `Uint32Array`)
-- Bezier line chart (tension 0.4), gradient fill, no interactivity
-- Custom `jellyLatestPill` plugin: floating pill label at last data point with dashed stem, dot glow + ring
-- Live patching: latest entity state patched onto last data point without re-fetch
-- Auto-refresh every 5 minutes; throttled to max once per 30s
+**Config** — `entity` (required), `entity2`, `name`, `label`, `label2`, `range` (24h, 3d, 5d, 7d), `summary`, `card_units`.
+
+- Range buttons affect the open view. The configured default is 3d.
+- History uses WebSocket, REST and then exact-sensor recorder statistics.
+- Missing or unavailable states split the curve. Live readings and the age of the last known value appear above the graph.
+- Optional sample minimum, mean and maximum are calculated before display downsampling.
+- The visible graph refreshes history approximately every five minutes and updates the header on state changes.
 
 ---
 

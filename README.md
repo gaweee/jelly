@@ -38,6 +38,14 @@ The collection implements cards. Dashboard arrangements, scripts, helpers, devic
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
 
+## Sensor Graph
+
+Choose one or two numeric sensors. The chart title and the two series labels can be edited independently. Readings use the units reported by Home Assistant. Matching units share an axis. Different units use colour-matched left and right axes.
+
+Choose a default range in the editor. The 24h, 3d, 5d and 7d buttons change the current view without rewriting the dashboard. Enable summaries to see the minimum, arithmetic mean and maximum of numeric samples in that window. The average is per sample, not weighted by elapsed time.
+
+A reported outage breaks the line. When a sensor is unavailable, the header shows the last valid reading and its age if known. Without a recorded outage the card cannot distinguish a silent sensor from an unchanged reading. History comes from Home Assistant, with recorded statistics as a fallback. Summaries of aggregated history describe those recorded samples.
+
 ## Scene
 
 Add a scene or script and expand its row. Select the lights and switches that must be **on** and those that must be **off**. These lists only check the result. The scene or script still controls the devices. Include both lists when the exact combination matters. For example, Movie can require a lamp on and the ceiling lights off.
