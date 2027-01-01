@@ -11,7 +11,6 @@ const edits={
   'jelly-clock-card':{time_format:'12',time_zone:'UTC',subtitle:'Example',invert:true},
   'jelly-curtain-card':{name:'Example',mode:'layered',slat_control:true,layers:{entity:'cover.fixture',name:'Sheer',role:'day'}},
   'jelly-device-card':{entity:'fan.fixture',name:'Example',connectivity_entity:'binary_sensor.connected',card_units:4},
-  'jelly-generic-card':{entity:'switch.fixture',name:'Example'},
   'jelly-group-toggle-card':{entity:'group.fixture',name:'Example',dense:true},
   'jelly-hvac-card':{entity:'climate.fixture',min_temp:18,max_temp:29},
   'jelly-image-card':{name:'Example',fit:'contain',borderless:true},
@@ -22,7 +21,7 @@ const edits={
   'jelly-sensor-graph':{entity:'sensor.fixture',entity2:'sensor.aux',range:'7d'},
   'jelly-sip-card':{name:'Example',entries:{name:'Phone',icon:'mdi:phone',url:'sip:example@example.invalid'}},
   'jelly-solar-card':{entity:'sensor.power',generation_entity:'sensor.energy',consumption_entity:'sensor.usage'},
-  'jelly-toggle-card':{entity:'light.fixture',icon:'mdi:lamp',name:'Example'},
+  'jelly-toggle-card':{entity:'light.fixture',compact:true,icon:'mdi:lamp',name:'Example'},
   'jelly-tv-card':{entity:'media_player.fixture',name:'Example'},
   'jelly-vacuum-card':{entity:'vacuum.fixture',battery_entity:'sensor.battery',name:'Example'},
   'jelly-weather-card':{entity:'weather.fixture',days:'7',show_precip:false}

@@ -20,5 +20,7 @@ for(const tag of tags){
       ctx.onLoad({filter:/inline-assets\.js$/},()=>({contents,loader:"js"}));
     }}]});
 }
+// Existing standalone resource URLs must still work without another install.
+await copyFile("dist/cards/jelly-toggle-card.js","dist/cards/jelly-generic-card.js");
 await writeFile("dist/cards/index.json",JSON.stringify(tags,null,2)+"\n");
 console.log("Built Jelly and",tags.length,"standalone cards");

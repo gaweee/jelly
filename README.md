@@ -21,7 +21,6 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Clock | jelly-clock-card.js | Date first, with optional time, time zone and a live or fixed subtitle. |
 | Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set closure presets, move manually and toggle slats. |
 | Device | jelly-device-card.js | Read-only entity status with optional connectivity and image. |
-| Generic | jelly-generic-card.js | A simple toggle with an optional display name. |
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
 | HVAC | jelly-hvac-card.js | Set a climate entity and temperature rail options. |
 | Image | jelly-image-card.js | Choose a local image URL, fit and border style. |
@@ -32,7 +31,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Sensor Graph | jelly-sensor-graph.js | Select one or two numeric sensors and a history range. Chart.js is bundled. |
 | SIP | jelly-sip-card.js | Add named destinations. The device must support the configured URI handler. No numbers are supplied. |
 | Solar | jelly-solar-card.js | Choose live power, today's production and optional consumption sensors. |
-| Toggle | jelly-toggle-card.js | Select a controllable entity, name and image or icon. |
+| Toggle | jelly-toggle-card.js | Choose a compact name and switch row or the full image or icon layout. |
 | TV | jelly-tv-card.js | Select a media player for read-only playback and artwork. |
 | Vacuum | jelly-vacuum-card.js | Select a vacuum and optional battery sensor and image. |
 | Weather | jelly-weather-card.js | Choose a weather entity, forecast length and precipitation display. |
@@ -40,6 +39,10 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 The collection implements cards. Dashboard arrangements, scripts, helpers, device credentials and integrations stay in your own installation. Never put passwords, access tokens or private call credentials into card options or public web files.
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
+
+## Older Generic cards
+
+For a simple row, add **Jelly Toggle** and enable **Compact row**. Only the switch responds to taps in this layout. Existing `custom:jelly-generic-card` configurations and the standalone `jelly-generic-card.js` URL use the same compact implementation. Generic is no longer listed separately in the picker.
 
 ## Device and Printer
 

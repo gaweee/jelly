@@ -120,3 +120,17 @@ ha-card {
     font-size: 11px;
   }
 }
+
+button.toggle {border:none;padding:0;opacity:1}
+.card[data-compact] {justify-content:center;min-height:0}
+.card[data-compact] .content {cursor:default;align-items:stretch;padding:0 72px 0 16px;opacity:1}
+.card[data-compact] .info {min-width:0;align-items:flex-start}
+.card[data-compact] .title {width:100%;text-align:left;font-size:15px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card[data-compact] .image,.card[data-compact]:not([data-state="unknown"]) .status {display:none}
+.card[data-compact][data-state="unknown"] .content {padding-right:16px}
+.card[data-compact] .status {font-size:12px;text-align:left}
+.card[data-compact] .toggle {top:50%;right:14px;transform:translateY(-50%);width:44px;height:26px;border-radius:13px;pointer-events:auto;cursor:pointer}
+.card[data-compact] .toggle::before {content:"";position:absolute;inset:-9px -6px}
+.card[data-compact] .toggle:focus-visible {outline:2px solid var(--jelly-text);outline-offset:3px}
+.card[data-compact] .toggle-knob {width:22px;height:22px}
+.card[data-compact][data-state="on"] .toggle-knob {transform:translateX(18px)}

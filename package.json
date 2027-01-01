@@ -1,6 +1,6 @@
 {
   "name": "jelly",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "files": [
     "jelly.js",
@@ -25,7 +25,7 @@
     "release:minor": "npm run version:minor && npm run package",
     "release:major": "npm run version:major && npm run package",
     "dev": "echo \"Edit src/, then run: npm run build && npm run deploy\"",
-    "test": "node --test scripts/test-activity-*.mjs && node scripts/test-cards.cjs && node scripts/test-inputs.cjs && node scripts/test-activity.cjs && node scripts/test-camera.cjs && node scripts/test-curtain.cjs && node scripts/test-clock.cjs && node scripts/test-status.cjs"
+    "test": "node --test scripts/test-activity-*.mjs && node scripts/test-cards.cjs && node scripts/test-inputs.cjs && node scripts/test-activity.cjs && node scripts/test-camera.cjs && node scripts/test-curtain.cjs && node scripts/test-clock.cjs && node scripts/test-status.cjs && node scripts/test-compact.cjs"
   },
   "devDependencies": {
     "chart.js": "4.5.1",
