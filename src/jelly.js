@@ -5,7 +5,7 @@ import "./cards/jelly-clock-card.js";
 import "./cards/jelly-curtain-card.js";
 import "./cards/jelly-device-card.js";
 import "./cards/jelly-group-toggle-card.js";
-import "./cards/jelly-hvac-card.js";
+import "./legacy/hvac.js";
 import "./cards/jelly-image-card.js";
 import "./cards/jelly-knob-card.js";
 import "./cards/jelly-placeholder-card.js";

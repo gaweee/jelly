@@ -85,7 +85,6 @@
 | Generic | `jelly-generic-card` | switch, light, fan, input_boolean | 1 | No | No | Yes |
 | Toggle | `jelly-toggle-card` | switch, light, fan, input_boolean | 2 | No | No | Yes |
 | Device | `jelly-device-card` | fan, light, switch, climate, input_boolean | 3 | 4 max | No | Yes |
-| HVAC | `jelly-hvac-card` | climate | 4 | No | No | Yes |
 | Clock | `jelly-clock-card` | *(none)* | 1 | No | No | No |
 | Weather | `jelly-weather-card` | weather | 4 | No | No | No |
 | Sensor Graph | `jelly-sensor-graph` | sensor | 4 | No | No | No |
@@ -133,21 +132,6 @@ Device card with image, toggle, and up to 4 shortcut buttons.
 - Up to 4 shortcuts in Z-pattern grid; events stop propagation
 - Shortcuts execute via `executeShortcut()` (supports JSON parameters for scripts)
 - Status computed via `computeStatus()`
-
----
-
-### jelly-hvac-card
-
-Climate card with scrollable temperature rail and SVG notch overlay.
-
-**Config:** `entity` (required, climate), `name`, `icon`, `min_temp`, `max_temp`
-**States:** `heat`, `cool`, `heat_cool`, `auto`, `dry`, `fan_only`, `off`, `unavailable`
-**Defaults:** min_temp=18, max_temp=35, step=0.5
-**Behavior:**
-- Scrollable horizontal temperature rail with thumb drag (inverted) and rail drag (natural)
-- Live temperature readout during scroll; debounced (150ms) `climate.set_temperature`
-- Toggle: `climate.turn_on`/`climate.turn_off` with optimistic UI
-- Status text: heat→"Heating", cool→"Cooling", auto→"Auto", dry→"Dry", fan_only→"Fan", off→"Off"
 
 ---
 

@@ -22,7 +22,6 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set closure presets, move manually and toggle slats. |
 | Device | jelly-device-card.js | Read-only entity status with optional connectivity and image. |
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
-| HVAC | jelly-hvac-card.js | Set a climate entity and temperature rail options. |
 | Image | jelly-image-card.js | Choose a local image URL, fit and border style. |
 | Knob | jelly-knob-card.js | Choose a dimmer, fan, climate device or number. A second climate entity can share commands. |
 | Placeholder | jelly-placeholder-card.js | Reserve space while a device is being set up. |
@@ -39,6 +38,10 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 The collection implements cards. Dashboard arrangements, scripts, helpers, device credentials and integrations stay in your own installation. Never put passwords, access tokens or private call credentials into card options or public web files.
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
+
+## Migrating from HVAC
+
+Add **Jelly Knob**, select the same climate entity and check the temperature limits before removing the old card. For a standalone installation, load `dist/cards/jelly-knob-card.js` first. The retired HVAC file and tag now display a migration message only. Older versions could send a temperature command when rendering.
 
 ## Older Generic cards
 

@@ -12,7 +12,6 @@ const edits={
   'jelly-curtain-card':{name:'Example',mode:'layered',slat_control:true,layers:{entity:'cover.fixture',name:'Sheer',role:'day'}},
   'jelly-device-card':{entity:'fan.fixture',name:'Example',connectivity_entity:'binary_sensor.connected',card_units:4},
   'jelly-group-toggle-card':{entity:'group.fixture',name:'Example',dense:true},
-  'jelly-hvac-card':{entity:'climate.fixture',min_temp:18,max_temp:29},
   'jelly-image-card':{name:'Example',fit:'contain',borderless:true},
   'jelly-knob-card':{entity:'light.fixture',step:5,reverse:true},
   'jelly-placeholder-card':{widget:'Example',missing:'Test integration',rows:4},
@@ -110,6 +109,23 @@ async function run(){
     await page.goto('https://cards.invalid/');
     await page.addScriptTag({path:file(),type:'module'});
     assert.deepEqual(await page.evaluate(()=>window.customCards.map(c=>c.type).sort()),tags);
+    assert(!tags.includes('jelly-hvac-card') && tags.includes('jelly-knob-card'));
+    for (const source of [null,'jelly-hvac-card']) {
+      if (source) {
+        await page.goto('https://cards.invalid/');
+        await page.addScriptTag({path:file(source),type:'module'});
+      }
+      assert(await page.evaluate(async()=>{
+        const card=document.createElement('jelly-hvac-card');
+        document.body.append(card);
+        let calls=0;
+        card.setConfig({entity:'climate.fixture'});
+        card.hass={states:{'climate.fixture':{state:'cool',attributes:{temperature:24}}},callService:()=>calls++};
+        await new Promise(resolve=>setTimeout(resolve,300));
+        return !calls && card.textContent.includes('Jelly Knob') && card.textContent.includes('climate.fixture')
+          && !(window.customCards||[]).some(c=>c.type==='jelly-hvac-card');
+      }));
+    }
     assert.deepEqual(failures,[]);
     console.log(tags.length,'standalone registrations, preview/editor round trips, co-installation and aggregate bundle passed.');
   }finally{await browser.close()}
