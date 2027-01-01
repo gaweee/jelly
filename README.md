@@ -6,7 +6,7 @@ Install the full collection or one card. Every card includes its own visual edit
 
 1. Copy a built file such as `dist/cards/jelly-curtain-card.js` to `/config/www/jelly/` on Home Assistant. For the collection, use `dist/jelly.js` instead.
 2. In dashboard resources, add `/local/jelly/jelly-curtain-card.js` or `/local/jelly/jelly.js` as a **JavaScript module**. Refresh your browser.
-3. Edit your dashboard, select **Add card**, and search for **Jelly Curtain**. Choose your cover, set the display name, and save. For two curtains, add a layer for each cover and select their roles.
+3. Edit your dashboard, select **Add card**, and search for **Jelly Curtain**. Choose your cover, set the display name, and save. For two curtains, choose Multiple layers, add each cover and select their roles.
 4. Open the card's visual editor again to adjust any of these choices.
 
 A standalone module needs no other Jelly file. Pick one distribution per card to avoid carrying old versions. The first registered definition stays active until the browser reloads.
@@ -19,7 +19,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Agenda | jelly-agenda-card.js | Select a calendar, number of weeks, event list and location visibility. |
 | Camera | jelly-camera-card.js | Choose a default camera and optional additional cameras. Switch on the card or in live view. |
 | Clock | jelly-clock-card.js | Choose time format, time zone, optional subtitle or text entity. |
-| Curtain | jelly-curtain-card.js | Select a single cover or ordered curtain layers, roles and optional tilt. |
+| Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set custom closure presets, position and tilt. |
 | Device | jelly-device-card.js | Select a toggle, image and up to four action shortcuts. |
 | Generic | jelly-generic-card.js | A simple toggle with an optional display name. |
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
@@ -65,3 +65,14 @@ Power changes take priority over simultaneous level adjustments. Meaningful adju
 The selector appears only for multiple cameras. Hiding the camera name leaves a compact camera control. Selection is local to each card and resets to the default when the card is recreated. The editor uses labelled illustrations. It never requests a camera frame itself.
 
 The recording dot depends on the selected entity reporting recording. **Last updated** is the time the browser received the picture. A failed refresh dims the old picture and shows its age even when the normal timestamp is hidden. Snapshot loading pauses while the card is off screen, the tab is hidden or the live dialog is open. Actual playback depends on the camera and its Home Assistant stream support.
+
+
+## Curtain
+
+Choose **Single cover** or **Multiple layers**. The card starts without a device. With no cover selected, the editor provides simulated controls. A preview never operates motors. Covers identified as gates, garage doors or doors are excluded. Check the identity of unclassified covers when assigning one.
+
+Give each layer a name, such as Day or Night, and choose the starting layer by name. Reordering follows the selected layer. Select **Both** or **All** to move the configured layers together. A striped slider indicates different reported positions. Percentages follow the order of the layer buttons.
+
+Positions are **percent closed**. Open is 0%, Half is 50%, and Closed is 100%. Set up to three intermediate presets from 1 to 99. Dragging the position slider sends a command on release. The card translates closure into Home Assistant's percent open. Slat tilt uses the cover's own tilt percentage, and is available for supported blinds when safely positioned. Choose Automatic, Curtains, Roller blinds or Venetian blinds for the icon.
+
+If any selected layer is unavailable, combined movement is disabled. **Stop** targets moving motors on this card that are reachable and support stopping, even if another layer is unavailable. Status depends on the cover integration reporting motion. The card also offers Stop for up to 30 seconds after a movement request while waiting for feedback.

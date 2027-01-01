@@ -1,453 +1,65 @@
-/* ───────────────────────────────────────────
-   Container name
-   ─────────────────────────────────────────── */
-ha-card {
-  container-name: curtain-card;
-}
-
-/* ───────────────────────────────────────────
-   Card shell
-   ─────────────────────────────────────────── */
+ha-card {container-name:curtain-card}
 .card {
-  position: relative;
-  --ctl-w: 36px;
-  --ctl-h: 30px;
+  padding:12px 16px; box-sizing:border-box; gap:4px; justify-content:space-between;
+  color:var(--jelly-text); background:var(--jelly-surface);
 }
-
-.card[data-available="false"] .controls,
-.card[data-available="false"] .presets {
-  opacity: 0.4;
-  pointer-events: none;
+.card [hidden] { display:none }
+.header, .layers, .presets, .sliders, .sliders label {display:flex; align-items:center; min-width:0}
+.header {gap:10px; min-height:36px}
+.info {flex:1; min-width:0}
+.title,.status {white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.title {font-size:15px; line-height:20px}
+.status {font-size:12px; line-height:17px;color:var(--jelly-text-2)}
+.header-icon {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--jelly-surface-2)}
+.cover-icon,.cover-icon svg {display:block;width:22px;height:22px}
+.card[data-state="on"] .header-icon, button[data-active="true"],.stop-all {
+  background:var(--jelly-on);color:var(--jelly-surface);
 }
-
-/* ───────────────────────────────────────────
-   Header — identical to the cluster (group toggle) header
-   ─────────────────────────────────────────── */
-.header {
-  display: flex;
-  align-items: center;
-  padding: 20px;
-  padding-right: calc(20px + 2 * var(--ctl-w) + 6px + 12px); /* room for ◀ ▶ */
-  padding-bottom: 10px;
-  gap: 12px;
-  flex-shrink: 0;
+button {
+  font:inherit; font-size:13px; font-weight:500; line-height:1.1; cursor:pointer;
+  background:var(--jelly-surface-2); color:var(--jelly-text); border:0; border-radius:999px;
+  padding:0 8px; min-width:0; height:32px; white-space:nowrap;
 }
+button:disabled {opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible {outline:2px solid var(--jelly-on);outline-offset:1px}
+.layers {gap:3px; max-width:50%; overflow:auto}
+.layers:empty {display:none}
+.layer-chip {border-radius:9px;font-size:12px;flex:none}
+.presets {gap:6px;overflow-x:auto;flex-shrink:0}
+.presets button {flex:1 0 46px;padding:0 4px}
+.sliders {gap:12px}
+.sliders label {flex:1;gap:8px;color:var(--jelly-text-2);font-size:11px}
+input[type=range] {flex:1;min-width:0;width:100%;height:24px;margin:0;accent-color:var(--jelly-on);cursor:pointer;touch-action:pan-y}
+input:disabled {opacity:.45;cursor:default}
 
-.header-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.25);
-  transition: background var(--jelly-fast);
+input[type=range] {
+  appearance:none; background:linear-gradient(to right,var(--jelly-on) var(--level),var(--jelly-surface-2) var(--level)) center / 100% 6px no-repeat;
 }
-
-.cover-icon {
-  display: flex;
-  width: 26px;
-  height: 26px;
-  color: var(--jelly-text);
-  opacity: 0.6;
-  transition: opacity var(--jelly-fast), color var(--jelly-fast);
+input[data-mixed=true] {
+  background:repeating-linear-gradient(110deg,var(--jelly-surface-2) 0 4px,color-mix(in srgb,var(--jelly-on) 45%,transparent) 4px 7px) center / 100% 6px no-repeat;
 }
-
-.cover-icon svg {
-  width: 100%;
-  height: 100%;
+input[type=range]::-webkit-slider-thumb {appearance:none;background:var(--jelly-on);width:15px;height:15px;border-radius:50%}
+input[type=range]::-moz-range-thumb {background:var(--jelly-on);width:15px;height:15px;border:none;border-radius:50%}
+input[data-mixed=true]::-webkit-slider-thumb {opacity:0}
+input[data-mixed=true]::-moz-range-thumb {opacity:0}
+@container curtain-card (max-height:140px) {
+  .card {padding:8px 12px;gap:2px}
+  button {height:29px}
 }
-
-/* Accent badge when partly / fully closed, neutral when open */
-.card[data-state="on"] .header-icon {
-  background: var(--jelly-on);
+@container curtain-card (max-width:320px) {
+  .card {padding-inline:9px}
+  .header,.presets {gap:4px}
+  .card[data-multi] .header-icon,.card[data-stopping] .header-icon {display:none}
+  .layer-chip {padding-inline:6px}
+  .layers {max-width:46%}
+  .presets button {font-size:12px;flex-basis:40px}
+  .title {font-size:14px}
+  .status {font-size:11px}
+  .sliders,.sliders label {gap:5px}
 }
-
-.card[data-state="on"] .cover-icon {
-  color: var(--jelly-surface);
-  opacity: 1;
-}
-
-/* ───────────────────────────────────────────
-   Play buttons — sit where the cluster master toggle sits
-   ─────────────────────────────────────────── */
-.controls {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  z-index: 10;
-  display: flex;
-  gap: 6px;
-}
-
-.ctl,
-.preset,
-.layer-chip {
-  border: none;
-  outline: none;
-  cursor: pointer;
-  font-family: inherit;
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--jelly-fast), color var(--jelly-fast), opacity var(--jelly-fast);
-}
-
-.ctl {
-  width: var(--ctl-w);
-  height: var(--ctl-h);
-  border-radius: 8px;
-  background: var(--jelly-surface-2);
-  color: var(--jelly-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-
-.ctl ha-icon {
-  --mdc-icon-size: 20px;
-}
-
-.ctl[data-active="true"],
-.preset[data-active="true"] {
-  background: var(--jelly-on);
-  color: var(--jelly-surface);
-}
-
-.ctl:active,
-.preset:active,
-.layer-chip:active {
-  opacity: 0.7;
-}
-
-.ctl:disabled,
-.preset:disabled {
-  opacity: 0.3;
-  cursor: default;
-  pointer-events: none;
-}
-
-/* ───────────────────────────────────────────
-   Closure bar — fills from both ends toward centre
-   ─────────────────────────────────────────── */
-.bar-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 20px 0;
-  flex-shrink: 0;
-}
-
-.bar {
-  position: relative;
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--jelly-surface-2);
-  overflow: hidden;
-}
-
-.fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 0;
-  background: var(--jelly-on);
-  transition: width 300ms ease;
-}
-
-.fill-l { left: 0; border-radius: 3px 0 0 3px; }
-.fill-r { right: 0; border-radius: 0 3px 3px 0; }
-
-/* ───────────────────────────────────────────
-   Layer chips (only when more than one layer)
-   ─────────────────────────────────────────── */
-.layers {
-  display: none;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.card[data-layers="multi"] .layers {
-  display: flex;
-}
-
-.layer-chip {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--jelly-surface-2);
-  color: var(--jelly-text-2);
-  line-height: 16px;
-}
-
-.layer-chip[data-active="true"] {
-  background: color-mix(in srgb, var(--jelly-on) 25%, transparent);
-  color: var(--jelly-on);
-}
-
-/* ───────────────────────────────────────────
-   Presets — three equal buttons
-   ─────────────────────────────────────────── */
-.presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  padding: 10px 20px 14px;
-  margin-top: auto;
-  flex-shrink: 0;
-}
-
-.preset {
-  height: 30px;
-  border-radius: 999px;
-  background: var(--jelly-surface-2);
-  color: var(--jelly-text);
-  font-weight: var(--w-medium);
-}
-
-/* ───────────────────────────────────────────
-   Layered (day / night) mode
-   Legacy chips, play buttons, bar and presets are replaced by
-   .ltoggles (header), .lcontrols (bottom row) and the closure rim.
-   ─────────────────────────────────────────── */
-.ltoggles,
-.lcontrols,
-.closure-rim {
-  display: none;
-}
-
-.card[data-mode="layered"] {
-  padding: 12px 20px 10px;
-  box-sizing: border-box;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.card[data-mode="layered"] .controls,
-.card[data-mode="layered"] .bar-row,
-.card[data-mode="layered"] .presets,
-.card[data-mode="layered"] .layers {
-  display: none;
-}
-
-.card[data-mode="layered"] .header {
-  padding: 0;
-  gap: 12px;
-  min-width: 0;
-}
-
-.card[data-mode="layered"] .header-icon {
-  width: 36px;
-  height: 36px;
-}
-
-.card[data-mode="layered"] .info {
-  flex: 1;
-  min-width: 0;
-}
-
-.card[data-mode="layered"] .ltoggles {
-  display: flex;
-  margin-left: auto;
-  gap: 3px;
-}
-
-.ltoggles .layer-chip {
-  width: 36px;
-  height: 40px;
-  padding: 0;
-  border-radius: 10px;
-}
-
-.ltoggles .layer-chip ha-icon {
-  --mdc-icon-size: 19px;
-}
-
-.ltoggles .layer-chip[data-active="true"] {
-  color: var(--jelly-surface);
-  background: var(--jelly-on);
-}
-
-.card[data-mode="layered"] .lcontrols {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 5px;
-}
-
-.lbtn {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  height: 44px;
-  /* Keep a full touch target around the compact button face. */
-  padding: 0;
-  border: none;
-  border-block: 4px solid transparent;
-  outline: none;
-  border-radius: 10px;
-  cursor: pointer;
-  font-family: inherit;
-  font-weight: var(--w-medium);
-  background-color: var(--jelly-surface-2);
-  background-clip: padding-box;
-  color: var(--jelly-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  -webkit-tap-highlight-color: transparent;
-  transition: background var(--jelly-fast), color var(--jelly-fast), opacity var(--jelly-fast);
-}
-
-.lbtn ha-icon {
-  --mdc-icon-size: 20px;
-}
-
-.lbtn[data-active="true"] {
-  background-color: var(--jelly-on);
-  color: var(--jelly-surface);
-}
-
-.lbtn:active {
-  opacity: 0.7;
-}
-
-.lbtn:disabled {
-  opacity: 0.35;
-  cursor: default;
-  pointer-events: none;
-}
-
-.card[data-mode="layered"] .closure-rim {
-  display: block;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  fill: none;
-  stroke-width: 4;
-  z-index: 2;
-}
-
-/* Keep the position indicator bright even in the muted wall theme. */
-.card[data-mode="layered"] svg.closure-rim {
-  stroke: #cba6f7;
-  opacity: 1;
-}
-
-.card[data-mode="layered"] .closure-rim path {
-  stroke: inherit;
-  transition: none;
-}
-
-/* ───────────────────────────────────────────
-   Responsive — @container
-   ─────────────────────────────────────────── */
-@container curtain-card (max-height: 150px) {
-  .card { --ctl-w: 30px; --ctl-h: 28px; }
-
-  .header {
-    padding-top: 12px;
-    padding-bottom: 6px;
-    padding-right: calc(20px + 2 * var(--ctl-w) + 6px + 8px);
-    gap: 10px;
-  }
-
-  .title {
-    font-size: 15px;
-    line-height: 20px;
-  }
-
-  .header-icon {
-    width: 40px;
-    height: 40px;
-  }
-
-  .cover-icon {
-    width: 22px;
-    height: 22px;
-  }
-
-  .controls { top: 14px; }
-
-  .bar-row { padding-top: 0; }
-
-  .presets {
-    padding-top: 8px;
-    padding-bottom: 10px;
-  }
-
-  .preset { height: 26px; }
-}
-
-@container curtain-card (max-width: 250px) {
-  .header {
-    padding-left: 16px;
-    gap: 8px;
-  }
-
-  .controls { right: 16px; }
-
-  .bar-row,
-  .presets {
-    padding-left: 16px;
-    padding-right: 16px;
-  }
-}
-
-/* Keep tilt beside the blind name, separate from the height presets. */
-.card[data-slat] .slat {
-  margin-inline-start: auto;
-  flex: 0 0 56px;
-  height: 44px;
-  border: 1px solid rgba(205,214,244,.22); padding: 0;
-  border-radius: 12px;
-  color: var(--jelly-text);
-  background: var(--jelly-surface-2);
-  cursor: pointer;
-}
-.card[data-slat] .slat:disabled { cursor: default; opacity: .58; }
-.card[data-slat] .slat:active:enabled { background: rgba(205,214,244,.22); }
-.card[data-slat] .info { min-width: 0; }
-.card[data-slat] :is(.title,.status) { white-space: nowrap; }
-@container curtain-card (max-width: 310px) or (450px <= width < 575px) {
-  .card[data-slat] .header-icon { display: none; }
-  .card[data-slat] .title { font-size: 14px; }
-  .card[data-slat] .status { font-size: 12px; }
-
-}
-@container curtain-card (450px <= width < 610px) {
-  .card[data-mode="single"][data-layers="single"][data-slat] {
-    grid-template-columns: minmax(0,1fr) repeat(5,clamp(40px,8cqw,48px));
-  }
-}
-
-.card[data-slat] .slat:not([hidden]) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-.slat .slats { display: grid; gap: 2px; }
-.slat .slats i {
-  display: block;
-  width: 21px;
-  height: 5px;
-  border-radius: 1.5px;
-  background: currentColor;
-  transform: rotateX(var(--slat-angle, 0deg));
-}
-.slat .slats i::after {
-  content: "";
-  display: block;
-  height: 2px;
-  border-radius: 1px;
-  background: currentColor;
-  transform: translateY(1.5px) rotateX(90deg);
-}
-.slat .slats i { transform-style: preserve-3d; }
-@media (prefers-reduced-motion: no-preference) {
-  .slat .slats i { transition: transform 280ms cubic-bezier(.2,.8,.2,1); }
-  .slat .slats i:nth-child(2) { transition-delay: 25ms; }
-  .slat .slats i:nth-child(3) { transition-delay: 50ms; }
+@container curtain-card (max-width:230px) {
+  .header-icon {display:none}
+  .presets button {flex-basis:35px;font-size:11px}
+  .layers {max-width:45%}
+  .layer-chip {padding:0 4px;font-size:11px}
 }

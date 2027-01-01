@@ -9,7 +9,7 @@ const edits={
   'jelly-agenda-card':{entity:'calendar.fixture',weeks:'5',show_location:true},
   'jelly-camera-card':{entity:'camera.fixture',name:'Example',cameras:['camera.garden'],refresh_interval:'0',fit:'contain',position:'right',tap_action:'more-info',show_name:false,show_timestamp:false},
   'jelly-clock-card':{time_format:'12',time_zone:'UTC',subtitle:'Example',invert:true},
-  'jelly-curtain-card':{name:'Example',slat_control:true,layers:{entity:'cover.fixture',name:'Sheer',role:'day'}},
+  'jelly-curtain-card':{name:'Example',mode:'layered',slat_control:true,layers:{entity:'cover.fixture',name:'Sheer',role:'day'}},
   'jelly-device-card':{entity:'fan.fixture',name:'Example'},
   'jelly-generic-card':{entity:'switch.fixture',name:'Example'},
   'jelly-group-toggle-card':{entity:'group.fixture',name:'Example',dense:true},
