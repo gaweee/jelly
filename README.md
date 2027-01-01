@@ -28,7 +28,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Scene | jelly-scene-card.js | Arrange scenes and scripts. Choose which lights and switches confirm each preset. |
 | Sensor Graph | jelly-sensor-graph.js | Select one or two numeric sensors and a history range. Chart.js is bundled. |
 | SIP | jelly-sip-card.js | Add named destinations. The device must support the configured URI handler. No numbers are supplied. |
-| Solar | jelly-solar-card.js | Choose live power, today's production and optional consumption sensors. |
+| Solar | jelly-solar-card.js | Choose live power and daily production. Optionally show household use or yesterday’s generation at the same local time. |
 | Toggle | jelly-toggle-card.js | Choose a compact name and switch row or the full image or icon layout. |
 | TV | jelly-tv-card.js | Select a media player for read-only playback and artwork. |
 | Vacuum | jelly-vacuum-card.js | Select a vacuum and optional battery sensor and image. |
@@ -139,3 +139,11 @@ If any selected layer is unavailable, combined movement is disabled. On layered 
 Choose a group to list its members automatically. Adding manual rows changes which switches appear. With a group selected, the master still controls the group, including members you hide. Clear the group to control only the listed rows.
 
 Select **Exclude from master toggle** to keep a row independent. A dash on the master means some known members are on and others are off. Unavailable rows have no switch. If every member is excluded, only the individual switches remain. Duplicate rows count once, using the first label. Row spacing adapts to height unless you set a density preference.
+
+### Solar readings
+
+Choose a power sensor (W, kW or MW) and a generation sensor that resets at local midnight (Wh, kWh or MWh). If you add household use, choose another daily total. These are separate energy totals. Their difference does not establish grid export or self-consumption.
+
+Bars show hourly mean power in the Home Assistant time zone. Only a positive current-hour measurement during live production can be highlighted. A zero reading after sunset shows Night when the sun entity is available. An unavailable inverter shows the last valid power separately, using cached data or up to a day of recorded history. History gaps remain empty.
+
+The optional yesterday comparison reads the daily sensor at the same local time, refreshed every five minutes. Missing history or a skipped daylight-saving time leaves the comparison unavailable. The visual editor preview skips Recorder queries.
