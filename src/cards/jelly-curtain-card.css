@@ -59,7 +59,8 @@ input[data-mixed=true]::-moz-range-thumb {opacity:0}
 }
 @container curtain-card (max-width:230px) {
   .header-icon {display:none}
-  .presets button {flex-basis:35px;font-size:11px}
+  .presets {gap:2px}
+  .presets button {flex-basis:34px;font-size:11px;padding-inline:1px}
   .layers {max-width:45%}
   .layer-chip {padding:0 4px;font-size:11px}
 }
