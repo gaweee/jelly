@@ -188,7 +188,9 @@ Circular arc knob control with spokes, pointer, +/- buttons, toggle, and shortcu
 **Defaults:** min=16, max=32, step=0.5
 **Behavior:**
 - SVG arc knob: 40 spokes, 220°–140° sweep, 1px outer arc, inward-facing triangular pointer (3:2 ratio)
-- Drag interaction: pointer capture on SVG, angle→value mapping with configurable min/max/step
+- Drag starts after 5 px of movement. Release commits a changed value. Cancellation and lost capture discard the preview.
+- Climate targets must be available for temperature edits. A linked pair shows a warning for mismatched settings or partial availability.
+- Direct climate changes support ten-second restore for active units, retaining each previous target. An existing dashboard restore control takes precedence.
 - Spoke pulse effect: spokes near pointer extend inward
 - +/- buttons: step increment/decrement with flash animation
 - Value sending — domain-aware:

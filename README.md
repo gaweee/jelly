@@ -39,6 +39,14 @@ The collection implements cards. Dashboard arrangements, scripts, helpers, devic
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
 
+## Knob
+
+Choose an entity in **Basics**. Set the range and step to match the device. **Appearance** controls the dial, room marker and layout. Under **Linked devices**, choose an optional fan or a second climate unit. Tap the fan control for power and hold for speeds. Open **Advanced actions** and choose **Add shortcut** to configure a shortcut. Climate mode buttons replace shortcuts when configured.
+
+A tap on the arc leaves the value unchanged. Drag to a new value and release to apply it, or use the minus and plus buttons. If a thermostat has no target, the card shows a dash and disables temperature changes. With two thermostats, both must report targets. The power and fan controls remain separate.
+
+On an active thermostat controlled directly, **Restore** is available for ten seconds after a temperature change. It restores each unit’s original target, even when they differed. This option does not reverse scripts, power changes or fan actions.
+
 ## Image
 
 Select an image in the Home Assistant media picker, upload one or enter a URL such as `/local/logo.png`. Choose **Card** for the rounded Jelly background or **Naked** for a transparent surface. Use artwork with transparency to let the dashboard show through.

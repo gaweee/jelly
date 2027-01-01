@@ -1,3 +1,4 @@
+import "./jelly-knob-editor.js";
 import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 import { executeShortcut } from "../utils/automation-utils.js";
@@ -95,8 +96,8 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
           wall_hvac: "Wall thermostat layout (prefer Cool on power-up)",
           partner: "Second climate entity (control both together)",
           compact: "Compact layout (short tiles)",
-          show_icon: "Show prefix icon (default on)",
-          fan_entity: "Fan pill entity (optional — enables long-press flip)",
+          show_icon: "Show prefix icon",
+          fan_entity: "Fan control (hold for speeds)",
           fan_modes_entity: "Fan speed source: climate fan_modes (optional)",
           fan_name: "Fan back-face title (optional)",
         };
@@ -191,7 +192,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
 
         // Config → form data (adds virtual fields)
         const toForm = (cfg) => {
-          const data = { ...cfg, dial_mode: cfg.script !== undefined && cfg.script !== null ? "script" : "native" };
+          const data = { ...cfg, show_icon:cfg.show_icon !== false, card_units:cfg.card_units ?? JellyKnobCard.minUnits, dial_mode: cfg.script !== undefined && cfg.script !== null ? "script" : "native" };
           (Array.isArray(cfg.mode_buttons) ? cfg.mode_buttons : []).slice(0, MAXM).forEach((b, i) => {
             const k = JellyKnobCard._slotKind(b);
             data[`mode_button_${i + 1}_kind`] = k;
@@ -303,7 +304,9 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
     }
 
     static async getConfigElement() {
-      return await JellyCardBase.getConfigElement.call(this);
+      const editor = document.createElement("jelly-knob-editor");
+      editor.setCardMeta({tag:this.cardTag, editorSchema:this.editorSchema, requiresEntity:true, minUnits:this.minUnits});
+      return editor;
     }
 
     static getStubConfig(hass) {
@@ -313,6 +316,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
     // ─── Config Validation ──────────────────────────────────────
 
     validateConfig(config) {
+      this._forgetUndo();
       if (config.partner && (!config.entity.startsWith("climate.") || typeof config.partner !== "string" ||
           !/^climate\.[a-z0-9_]+$/.test(config.partner) || config.partner === config.entity || config.script != null)) {
         throw new Error("Choose two different climate entities in native mode.");
@@ -375,7 +379,13 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
         }
         data = { ...data, entity_id: [this.config.entity, this.config.partner] };
       }
-      return super.callService(domain, service, data);
+      const result = super.callService(domain, service, data);
+      if (domain === "climate" && service === "set_temperature" && !this.isEditorPreview() &&
+          this.hass?.callService && !this.qs(".dial-undo") && !this.config.script) {
+        this._offerUndo(data.temperature);
+        result?.catch?.(() => { this._forgetUndo(); this.render(); });
+      }
+      return result;
     }
 
     // ─── Lifecycle ──────────────────────────────────────────────
@@ -399,6 +409,8 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       this.$shortcuts  = this.qs(".shortcuts");
       this.$roomMarker = this.qs(".knob-room-marker");
 
+      this.$restore = this.qs(".knob-restore");
+      this.$restore.onclick = () => this._restoreTargets();
       this._currentValue = null;
       this._initKnob();
       this._initFan();
@@ -415,49 +427,44 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
 
     _initKnob() {
       this._unbindKnob?.();
-      let dragging = false;
-
-      const onDown = (e) => {
-        dragging = true;
+      let drag;
+      const onDown = e => {
+        if (!e.isPrimary || e.button !== 0 || drag || !this._canAdjust()) return;
         this.$svg.setPointerCapture(e.pointerId);
+        drag = {id:e.pointerId, x:e.clientX, y:e.clientY, start:this._currentValue, config:this.config};
       };
-
-      const onMove = (e) => {
-        if (!dragging) return;
+      const onMove = e => {
+        if (!drag || e.pointerId !== drag.id || !this._canAdjust()) return;
+        if (drag.next == null && Math.hypot(e.clientX-drag.x,e.clientY-drag.y) < 5) return;
         const rect = this.$svg.getBoundingClientRect();
-        const cx = rect.width / 2;
-        const cy = rect.height / 2;
-        const x = e.clientX - rect.left - cx;
-        const y = e.clientY - rect.top - cy;
-        let angle = Math.atan2(y, x) * 180 / Math.PI + 90;
-        if (angle < 0) angle += 360;
-
+        const x = e.clientX - rect.left - rect.width/2;
+        const y = e.clientY - rect.top - rect.height/2;
+        if (Math.hypot(x,y) < rect.width*.22) return;
+        const angle = (Math.atan2(y,x)*180/Math.PI+450)%360;
         const { ARC_START, ARC_END } = JellyKnobCard;
-        let normAngle = angle < ARC_START ? angle + 360 : angle;
-        if (normAngle < ARC_START || normAngle > ARC_END) return;
-
-        const temp = this._angleToValue(angle);
-        this._setValueOptimistic(temp);
+        if ((angle < ARC_START ? angle+360 : angle) > ARC_END) return;
+        this._setValueOptimistic(this._angleToValue(angle));
+        drag.next = this._currentValue;
       };
-
-      const onUp = (e) => {
-        if (!dragging) return;
-        dragging = false;
-        try { this.$svg.releasePointerCapture(e.pointerId); } catch {}
-        if (e.type === "pointercancel") {
-          this.render();
+      const onUp = e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const {start,next,config} = drag;
+        drag = null;
+        if (this.$svg.hasPointerCapture(e.pointerId)) this.$svg.releasePointerCapture(e.pointerId);
+        if (e.type !== "pointerup" || config !== this.config || !this._canAdjust() ||
+            !Number.isFinite(next) || next === start) {
+          if (next != null) this.render();
           return;
         }
-        // Commit value to HA
-        if (this._currentValue != null) {
-          this._sendValue(this._currentValue);
-        }
-      };
 
+        this._setValueOptimistic(next);
+        this._sendValue(next);
+      };
       this.$svg.addEventListener("pointerdown", onDown);
       this.$svg.addEventListener("pointermove", onMove);
       this.$svg.addEventListener("pointerup", onUp);
       this.$svg.addEventListener("pointercancel", onUp);
+      this.$svg.addEventListener("lostpointercapture", onUp);
 
       // +/- buttons
       const flash = (btn) => {
@@ -468,6 +475,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       const buttons = new AbortController();
       this.$decr.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (!this._canAdjust()) return;
         flash(this.$decr);
         const step = this._getStep();
         const min = this._getMin();
@@ -476,12 +484,14 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
         const next = rev
           ? Math.min(max, (this._currentValue ?? max) + step)
           : Math.max(min, (this._currentValue ?? min) - step);
+        if (next === this._currentValue) return;
         this._setValueOptimistic(next);
         this._sendValue(next);
       }, { signal: buttons.signal });
 
       this.$incr.addEventListener("click", (e) => {
         e.stopPropagation();
+        if (!this._canAdjust()) return;
         flash(this.$incr);
         const step = this._getStep();
         const min = this._getMin();
@@ -490,6 +500,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
         const next = rev
           ? Math.max(min, (this._currentValue ?? min) - step)
           : Math.min(max, (this._currentValue ?? max) + step);
+        if (next === this._currentValue) return;
         this._setValueOptimistic(next);
         this._sendValue(next);
       }, { signal: buttons.signal });
@@ -500,6 +511,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
         this.$svg.removeEventListener("pointermove", onMove);
         this.$svg.removeEventListener("pointerup", onUp);
         this.$svg.removeEventListener("pointercancel", onUp);
+        this.$svg.removeEventListener("lostpointercapture", onUp);
       };
     }
 
@@ -530,6 +542,46 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       return entity?.attributes?.target_temp_step ?? entity?.attributes?.step ?? JellyKnobCard.DEFAULT_STEP;
     }
 
+    _targets() {
+      const ids = this._standalonePair() ? [this.config.entity, this.config.partner] : [this.config.entity];
+      return ids.map(id => super.stateObj(id)?.attributes?.temperature);
+    }
+
+    _canAdjust() {
+      const state = this.stateObj()?.state;
+      return !!state && !["unknown","unavailable"].includes(state) && this.hass?.connected !== false &&
+        Number.isFinite(this._getCurrentValue());
+    }
+
+    _forgetUndo() {
+      clearTimeout(this._undoTimer);
+      this._original = null;
+      if (this.$restore) this.$restore.hidden = true;
+    }
+
+    _offerUndo(next) {
+      if (!this._canAdjust() || this.stateObj().state === "off") return;
+      const original = this._original || this._targets();
+      if (!original.every(Number.isFinite) || original.every(v => v === next)) return this._forgetUndo();
+      this._original = original;
+      this.$restore.textContent = "↶ Restore " + [...new Set(original)].map(v=>v+"°").join(" / ");
+      this.$restore.hidden = false;
+      clearTimeout(this._undoTimer);
+      this._undoTimer = setTimeout(()=>this._forgetUndo(),10000);
+    }
+
+    _restoreTargets() {
+      const targets = this._original;
+      this._forgetUndo();
+      if (!targets || !this._canAdjust() || this.stateObj().state === "off") return;
+      const ids = [this.config.entity,this.config.partner];
+      // Restore the actual previous targets separately, even when the pair differed.
+      this._setValueOptimistic(targets[0]);
+      targets.forEach((temperature,i)=>{
+        super.callService("climate","set_temperature",{entity_id:ids[i],temperature})?.catch?.(()=>this.render());
+      });
+    }
+
     _getCurrentValue() {
       const entity = this.stateObj();
       if (!entity) return this._getMin();
@@ -545,6 +597,10 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
         return Math.min(this._getMax(), Math.max(this._getMin(), percent));
       }
 
+      if (this.config.entity.startsWith("climate.")) {
+        const targets = this.dialTargets || this._targets();
+        if (!targets.every(Number.isFinite) || !Number.isFinite(entity.attributes.temperature)) return null;
+      }
       // Climate: temperature attribute
       if (entity.attributes.temperature != null) {
         return Number(entity.attributes.temperature);
@@ -602,6 +658,13 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
     // ─── Draw Knob ──────────────────────────────────────────────
 
     _drawKnob(value) {
+      if (!Number.isFinite(value)) {
+        this.$value.textContent = "—";
+        this.$unit.textContent = "";
+        this.$spokes.replaceChildren();
+        this.$pointer.removeAttribute("points");
+        return;
+      }
       const { ARC_START, ARC_END, ARC_RADIUS, SVG_CENTER, SPOKE_COUNT, OUTER_PAD } = JellyKnobCard;
       const sweep = ARC_END - ARC_START;
       const outerRadius = ARC_RADIUS + OUTER_PAD;
@@ -682,6 +745,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
     }
 
     _sendValue(val) {
+      if (!this._canAdjust() || !Number.isFinite(val)) return;
       const entity = this.stateObj();
       if (!entity) return;
 
@@ -736,7 +800,19 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       if (!this.hass || !this.config || !this.$card) return;
 
       const entity = this.stateObj();
+      const blocked = !this._canAdjust();
+      this.$decr.disabled = this.$incr.disabled = blocked;
+      this.$svg.style.visibility = blocked ? "hidden" : "";
+      if (blocked || entity?.state === "off") this._forgetUndo();
+      if (this._standalonePair() && this._availabilityNote?.isConnected && this.hass.connected !== false) {
+        const count = [this.config.entity,this.config.partner].filter(id=>{
+          const state = super.stateObj(id)?.state;
+          return state && !["unknown","unavailable"].includes(state);
+        }).length;
+        if (count === 1) this._availabilityNote.textContent = (this.config.name || "Climate")+" · 1 of 2 unavailable";
+      }
       if (!entity) {
+        this._drawKnob(null);
         this.$title.textContent = "Entity not found";
         this.$status.textContent = this.config.entity;
         this.$card.setAttribute("data-state", "unavailable");
@@ -777,7 +853,12 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
 
       // Opt-in: room temperature marker + status suffix
       this._renderRoomTemp(entity);
-      if (entity.pairDiffers) this.$status.textContent = "Climate settings differ";
+      if (entity.pairDiffers) this.$status.textContent = "ACs differ";
+      if (domain === "climate" && value == null && isOn) {
+        const room = entity.attributes.current_temperature;
+        this.$status.textContent = "Target unknown" +
+          (this.config.show_room_temp && Number.isFinite(room) ? " · "+room+"°" : "");
+      }
 
       // Shortcuts
       this._renderShortcuts();
@@ -1344,6 +1425,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
     }
 
     disconnectedCallback() {
+      this._forgetUndo();
       if (this._pickerAbort) this._removeWallFanPicker();
       this._unbindKnob?.();
       this._fanAbort?.abort();

@@ -656,3 +656,11 @@ ha-card {
 #ceiling-speed-picker[hidden] {display:none}
 #ceiling-speed-picker button {min-height:44px;padding:0 10px;border:0;border-radius:9px;background:#36364a;color:#d9dcf0;font:600 13px system-ui}
 #ceiling-speed-picker button[aria-pressed="true"] {background:#cba6f7;color:#211e2f}
+
+.knob-label:has(.knob-restore:not([hidden])) .status { visibility: hidden; }
+.knob-restore {
+  position:absolute; bottom:-5px; padding:5px; border:0; background:none;
+  pointer-events:auto; cursor:pointer; color:var(--jelly-on);
+  font:600 min(13px,6cqw)/1.15 system-ui; white-space:nowrap;
+}
+.knob-btn:disabled { opacity:.35; cursor:default; }

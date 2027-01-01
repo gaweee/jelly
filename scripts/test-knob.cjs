@@ -1,0 +1,103 @@
+const {chromium}=require("playwright");
+const path=require("node:path");
+const assert=require("node:assert/strict");
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.JELLY_BROWSER||"chrome"});
+ try{
+  const page=await browser.newPage({hasTouch:true});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.route("**/*",r=>r.abort());
+  await page.addScriptTag({path:path.resolve(__dirname,"../dist/cards/jelly-knob-card.js"),type:"module"});
+  await page.evaluate(async()=>{
+    await customElements.whenDefined("jelly-knob-card");
+    window.check=(ok,label)=>{if(!ok)throw Error(label)};
+    window.a="climate.first";window.b="climate.second";window.fan="fan.room";
+    window.mount=async(extra={},first=24,second=24)=>{
+      window.calls=[];
+      window.c=document.createElement("jelly-knob-card");
+      c.style.cssText="width:350px;height:240px;display:block";
+      document.body.replaceChildren(c);
+      await c.setConfig({entity:a,wall_hvac:true,cooling_arc:true,compact:true,step:1,min:16,max:31,...extra});
+      const unit=(id,t)=>({entity_id:id,state:"cool",attributes:{temperature:t,min_temp:16,max_temp:31,
+        current_temperature:26,target_temp_step:1,hvac_modes:["cool","off"]}});
+      const states={[a]:unit(a,first),[b]:unit(b,second),
+        [fan]:{entity_id:fan,state:"on",attributes:{percentage:50,percentage_step:25}}};
+      c.hass={states,connected:true,callService:(...args)=>calls.push(args)};
+      check(!calls.length,"command on render");
+    };
+    await mount({partner:b,fan_entity:fan});
+    c.$incr.click();
+    check(calls.length===1&&calls[0][2].entity_id.join()===[a,b].join()&&calls[0][2].temperature===25,"paired increment");
+    c._toggleFan();
+    check(calls[1][1]==="toggle"&&calls[1][2].entity_id===fan,"independent fan");
+    await mount({fan_entity:fan});
+    c.$decr.click();
+    check(calls[0][2].temperature===23&&calls[0][2].entity_id===a,"single decrement");
+    c._handleToggle();
+    check(calls[1][1]==="turn_off","power");
+    await mount({script:"script.adjust"});
+    c.$incr.click();
+    check(calls[0][0]==="script"&&calls[0][2].variables.value===25,"script routing");
+    await mount({partner:b},24,25);
+    check(c.$status.textContent.includes("differ"),"mismatched targets");
+  });
+  console.log("Paired, single, fan, power, script and mismatch checks passed.");
+  await page.evaluate(async()=>{
+    c.$incr.click();
+    check(!c.$restore.hidden && c.$restore.textContent.includes("24° / 25°"),"both original targets");
+    c.$restore.click();
+    check(calls.length===3 && calls[1][2].entity_id===a && calls[1][2].temperature===24 &&
+      calls[2][2].entity_id===b && calls[2][2].temperature===25,"restore paired temperatures");
+    c.hass.states[b].state="unavailable";c.hass=c.hass;
+    check(c._availabilityNote.textContent.includes("1 of 2 unavailable"),"partial availability");
+    await mount({},null);
+    c.$incr.click();c.$decr.click();c._sendValue(16);
+    check(!calls.length && c.$value.textContent==="—" && c.$incr.disabled,"no fallback command");
+    await mount({partner:b},24,null);
+    c.$incr.click();
+    check(!calls.length && c.$value.textContent==="—","one missing target");
+    await mount();
+    const guard=document.createElement("button");guard.className="dial-undo";c.shadowRoot.append(guard);
+    c.$incr.click();
+    check(c.$restore.hidden && calls.length===1,"wall undo takes priority");
+    await mount();
+  });
+  const svg=page.locator(".knob-svg"),box=await svg.boundingBox();
+  const x=box.x+box.width/2,y=box.y+12;
+  const count=()=>page.evaluate(()=>calls.length);
+  await page.mouse.click(x,y);
+  await page.mouse.down();await page.mouse.move(x+2,y+2);await page.mouse.up();
+  assert.equal(await count(),0);
+  await page.mouse.move(x,y);await page.mouse.down();
+  await page.mouse.move(x+box.width*.4,y+box.height*.38);
+  await svg.dispatchEvent("pointercancel",{pointerId:1,isPrimary:true});
+  await page.mouse.up();
+  assert.equal(await count(),0);
+  await page.mouse.move(x,y);await page.mouse.down();
+  await page.mouse.move(x+box.width*.4,y+box.height*.38);
+  await page.mouse.up();
+  assert.equal(await count(),1);
+  await page.locator(".knob-restore").click({timeout:2000});
+  assert.equal(await count(),2);
+  assert.equal(await page.evaluate(()=>calls[1][2].temperature),24);
+  await page.evaluate(()=>mount({fan_entity:fan}));
+  const pill=await page.locator(".fan-pill").boundingBox();
+  const touch=await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:pill.x+12,y:pill.y+12}]});
+  await page.waitForTimeout(680);
+  await touch.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+  assert.equal(await count(),0);
+  await page.locator("#ceiling-speed-picker [data-percent='100']").tap({timeout:2000});
+  assert.deepEqual(await page.evaluate(()=>calls),[["fan","set_percentage",{entity_id:"fan.room",percentage:100}]]);
+  await page.evaluate(()=>mount());
+  await page.clock.install();
+  await page.evaluate(()=>c.$decr.click());
+  await page.clock.fastForward(9900);
+  assert.equal(await page.locator(".knob-restore").isVisible(),true);
+  await page.clock.fastForward(200);
+  assert.equal(await page.locator(".knob-restore").isVisible(),false);
+  console.log("Tap, jitter, drag, cancel, partial availability, missing targets and undo passed.");
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
