@@ -6,13 +6,21 @@
         <div class="title t-h2"></div>
         <div class="status t-label" aria-live="polite"></div>
       </div>
+      <button type="button" class="slat t-label" hidden disabled>
+        <span class="slats" aria-hidden="true"><i></i><i></i><i></i></span>
+        <svg aria-hidden="true" width="10" height="22" viewBox="0 0 10 22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 3Q13 11 2 19m0-5v5h5"/>
+        </svg>
+      </button>
       <div class="layers" role="group" aria-label="Layers"></div>
       <button type="button" class="stop-all" hidden>Stop</button>
     </div>
     <div class="sliders">
       <label class="height"><span>Closed</span><input class="position-slider" aria-label="Percent closed" type="range" min="0" max="100" step="1"></label>
-      <label class="tilt" hidden><span>Tilt</span><input class="tilt-slider" aria-label="Slat tilt" type="range" min="0" max="100" step="1"></label>
+
     </div>
     <div class="presets"></div>
+    <div class="bar" aria-hidden="true"><div class="fill fill-l"></div><div class="fill fill-r"></div></div>
+    <svg class="closure-rim" aria-hidden="true"><path pathLength="100" stroke-dasharray="0 100 0 100"/></svg>
   </div>
 </ha-card>

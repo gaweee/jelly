@@ -19,7 +19,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Agenda | jelly-agenda-card.js | Select a calendar, number of weeks, event list and location visibility. |
 | Camera | jelly-camera-card.js | Choose a default camera and optional additional cameras. Switch on the card or in live view. |
 | Clock | jelly-clock-card.js | Choose time format, time zone, optional subtitle or text entity. |
-| Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set custom closure presets, position and tilt. |
+| Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set closure presets, move manually and toggle slats. |
 | Device | jelly-device-card.js | Select a toggle, image and up to four action shortcuts. |
 | Generic | jelly-generic-card.js | A simple toggle with an optional display name. |
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
@@ -73,6 +73,8 @@ Choose **Single cover** or **Multiple layers**. The card starts without a device
 
 Give each layer a name, such as Day or Night, and choose the starting layer by name. Reordering follows the selected layer. Select **Both** or **All** to move the configured layers together. A striped slider indicates different reported positions. Percentages follow the order of the layer buttons.
 
-Positions are **percent closed**. Open is 0%, Half is 50%, and Closed is 100%. Set up to three intermediate presets from 1 to 99. Dragging the position slider sends a command on release. The card translates closure into Home Assistant's percent open. Slat tilt uses the cover's own tilt percentage, and is available for supported blinds when safely positioned. Choose Automatic, Curtains, Roller blinds or Venetian blinds for the icon.
+Positions are **percent closed**. Open is 0%, Half is 50%, and Closed is 100%. Set up to three intermediate presets from 1 to 99. Dragging the position slider sends a command on release. The card translates closure into Home Assistant's percent open. The left and right play buttons start opening and closing independently of presets. Tap the active direction again to pause if the motor supports Stop.
 
-If any selected layer is unavailable, combined movement is disabled. **Stop** targets moving motors on this card that are reachable and support stopping, even if another layer is unavailable. Status depends on the cover integration reporting motion. The card also offers Stop for up to 30 seconds after a movement request while waiting for feedback.
+The slat button alternates between horizontal daylight (50% rotation, within two points) and opaque (0%). It requires a stationary, lowered blind and valid position and tilt readings. Disable tilt in the visual editor if your motor uses different endpoints. Choose Automatic, Curtains, Roller blinds or Venetian blinds for the icon.
+
+If any selected layer is unavailable, combined movement is disabled. On layered cards, **Stop all** targets moving motors on this card that are reachable and support stopping, even if another layer is unavailable. Status depends on the cover integration reporting motion. The card also offers Stop for up to 30 seconds after a movement request while waiting for feedback.

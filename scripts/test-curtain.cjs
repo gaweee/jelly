@@ -99,22 +99,39 @@ const path = require("node:path");
     await expectCalls("set_cover_position", day, { position: 40 });
     await slide(".position-slider", 30, day);
     await page.evaluate(() => curtain.report("opening"));
-    await click(".stop-all");
+    await click(".ctl-open[data-active=true]");
     await expectCalls("stop_cover",day);
     await page.evaluate(() => curtain.report());
-    await slide(".tilt-slider", 35, day);
+    assert.equal(await card.locator(".tilt-slider").count(),0);
+    await click(".slat");
+    await expectCalls("set_cover_tilt_position",day,{tilt_position:50});
+    await page.evaluate(()=>{
+      const {card}=curtain;
+      card.hass.states["cover.day"].attributes.current_tilt_position=50;
+      card.render();
+    });
+    await click(".slat");
+    await expectCalls("set_cover_tilt_position",day,{tilt_position:0});
+    await page.evaluate(()=>{
+      const {card}=curtain;
+      card.hass.states["cover.day"].attributes.current_position=100;
+      card.render();
+    });
+    assert.ok(await control(".slat").isDisabled());
     await page.evaluate(() => curtain.report("open", "open", 1 | 2 | 4 | 8));
-    assert.equal(await control(".tilt-slider:enabled").count(), 0, "tilt requires feature support");
+    assert.equal(await control(".slat:enabled").count(), 0, "tilt requires feature support");
     await page.evaluate(() => curtain.report());
     await click(".ctl-open");
     await expectCalls("open_cover", day);
     await page.evaluate(() => curtain.report("opening"));
-    await click(".stop-all");
+    await click(".ctl-open[data-active=true]");
     await expectCalls("stop_cover", day);
     await page.evaluate(() => curtain.report());
     await click(".ctl-close");
     await expectCalls("close_cover", day);
 
+    await click(".ctl-close[data-active=true]");
+    await expectCalls("stop_cover",day);
     await configure("layered");
     const layers = control(".layer-chip[data-entity]");
     assert.deepEqual(await layers.evaluateAll(nodes => nodes.map(node => node.dataset.entity)), both);
@@ -125,10 +142,11 @@ const path = require("node:path");
     }
     await expectCalls();
     await click(".layer-chip[data-all]");
-    await slide(".tilt-slider", 45, both);
+    await click(".slat");
+    await expectCalls("set_cover_tilt_position",both,{tilt_position:50});
     await slide(".position-slider", 65, both);
     await click('.lbtn[data-act="open"]');
-    await expectCalls("open_cover", both);
+    await expectCalls("set_cover_position", both,{position:100});
     await page.evaluate(() => curtain.report("opening", "unavailable"));
     await click(".stop-all");
     await expectCalls("stop_cover", day);
@@ -197,7 +215,7 @@ const path = require("node:path");
             if (layerX !== undefined && layerX !== x) throw Error("Layer moved during motion");
             layerX = x;
           }
-          if (root.querySelector(".stop-all").hidden !== (state==="open")) throw Error("Stop visibility");
+          if (root.querySelector(".ctl-close").dataset.active !== String(state==="closing")) throw Error("Stop visibility");
           for (const el of root.querySelectorAll("button,input,.title,.status,.layers,.presets")) {
             const r = el.getBoundingClientRect();
             if (!r.width) continue;
@@ -208,10 +226,59 @@ const path = require("node:path");
         }
       }
     });
+    // Observe actual interpolated frames, including the two independent rim ends.
+    await page.emulateMedia({reducedMotion:"no-preference"});
+    await configure("single");
+    const motion = await page.evaluate(async () => {
+      const {card,report,layered}=curtain;
+      const q=selector=>card.shadowRoot.querySelector(selector);
+      const tick=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+      const set=(day,night,tilt)=>{
+        const states=card.hass.states;
+        states["cover.day"].attributes.current_position=day;
+        states["cover.night"].attributes.current_position=night;
+        states["cover.day"].attributes.current_tilt_position=tilt;
+        card.render();
+      };
+      const frames=async (read,ms)=>{
+        const unique=new Set(),start=performance.now();
+        do { unique.add(read()); await tick(); } while(performance.now()-start<ms);
+        unique.add(read());
+        return unique.size;
+      };
+      set(100,100,0);
+      await frames(()=>0,400);
+      const slats=[...card.shadowRoot.querySelectorAll(".slats i")];
+      const delays=slats.map(el=>getComputedStyle(el).transitionDelay);
+      set(0,100,50);
+      const angles=new Set();
+      const widths=await frames(()=>{
+        angles.add(getComputedStyle(slats[0]).transform);
+        return getComputedStyle(q(".fill-l")).width;
+      },450);
+      await card.setConfig({...layered,slat_control:false});
+      report();
+      q(".layer-chip[data-all]").click();
+      set(80,20,0);
+      const rim=()=>q(".closure-rim path").getAttribute("stroke-dasharray");
+      const count=await frames(rim,1550);
+      return {delays,widths,angles:angles.size,count,end:rim()};
+    });
+    assert.deepEqual(motion.delays,["0s","0.025s","0.05s"]);
+    assert.ok(motion.widths>2 && motion.angles>2 && motion.count>2,JSON.stringify(motion));
+    assert.equal(motion.end,"10 50 40 100");
+    console.log("Position, slat and rim frames",motion);
+    await page.emulateMedia({reducedMotion:"reduce"});
+    assert.equal(await page.evaluate(()=>{
+      const {card}=curtain;
+      card.hass.states["cover.day"].attributes.current_position=100;
+      card.render();
+      return card.shadowRoot.querySelector(".closure-rim path").getAttribute("stroke-dasharray");
+    }),"0 60 40 100");
     await card.evaluate(el => el.remove());
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
-    console.log("Curtain stub, preview, presets, sliders, single and layered routing, and partial stop passed.");
+    console.log("Curtain stub, preview, presets, manual play/pause, slat toggle, single and layered routing, and partial stop passed.");
   } finally {
     await browser.close();
   }

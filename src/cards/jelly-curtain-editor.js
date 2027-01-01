@@ -88,7 +88,7 @@ class JellyCurtainEditor extends JellyManagedEntriesEditor {
       this._fire();
       this._render();
     });
-    const tilt = this._form("slat_control", "Show tilt controls for supported blinds",
+    const tilt = this._form("slat_control", "Show the daylight / opaque button",
       { boolean: {} }, cfg.slat_control ?? false, value => {
         cfg.slat_control = !!value;
         this._fire();

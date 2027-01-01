@@ -125,15 +125,33 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
 
     afterLoad() {
       this._dirty = true;
-      for (const key of ["card","title","status","layers","presets","height","tilt","sliders"]) {
+      for (const key of ["card","title","status","layers","presets","height","slat","sliders"]) {
         this["$"+key] = this.qs("."+key);
       }
       this.$icon = this.qs(".cover-icon");
       this.$stop = this.qs(".stop-all");
       this.$stop.onclick = () => this._stop();
       this.$position = this.qs(".position-slider");
-      this.$angle = this.qs(".tilt-slider");
-      for (const input of [this.$position,this.$angle]) {
+      this.$slat.onclick = () => {
+        const target=this._slatTarget();
+        if (target!==null) this._move(target,true);
+      };
+      this.$rim=this.qs(".closure-rim path");
+      this._rimTarget=null;
+      this._rimObserver?.disconnect();
+      this._rimObserver = new ResizeObserver(([entry]) => {
+        const { width, height } = entry.contentRect;
+        const r = Math.min(20.5, width / 2 - 1.5, height - 3);
+        if (r <= 0) return;
+        const y = height - 1.5;
+        this.$rim.setAttribute("d",
+          `M1.5 ${y - r} a${r} ${r} 0 0 0 ${r} ${r} H${width - r - 1.5} a${r} ${r} 0 0 0 ${r} -${r}`);
+      });
+      // The absolutely positioned SVG spans the padding as well as the content.
+      this._rimObserver.observe(this.$rim.ownerSVGElement);
+
+      {
+        const input=this.$position;
         input.oninput = () => {
           this._drag = input;
           this._showValue(input);
@@ -145,7 +163,7 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         input.onchange = () => {
           const value = input.valueAsNumber;
           this._drag = null;
-          this._move(value,input === this.$angle);
+          this._move(value);
           this.render();
         };
       }
@@ -153,6 +171,8 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
 
     disconnectedCallback() {
       clearTimeout(this._expiry);
+      this._rimObserver?.disconnect();
+      cancelAnimationFrame(this._rimFrame);
       this._motion?.clear();
       super.disconnectedCallback();
     }
@@ -173,10 +193,80 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       const intent = this._motion.get(id);
       if (intent && (Date.now() >= intent.until ||
            (s!==intent.previous && (s.attributes.current_position===intent.position ||
-             ["opening","closing"].includes(s.state) || (intent.position===0 && s.state==="closed"))))) {
+             s.state===(intent.direction==="open"?"opening":"closing") || (intent.position===0 && s.state==="closed"))))) {
         this._motion.delete(id);
       }
       return this._motion.has(id) || ["opening","closing"].includes(s.state);
+    }
+
+    // Interpolate the two ends explicitly. Android WebView can disable CSS
+    // transitions, and a motor may report only its final position.
+    _setRim(left, right, known) {
+      const key = known ? left + ":" + right : null;
+      if (key != null && key === this._rimTarget) return;
+      cancelAnimationFrame(this._rimFrame);
+      this._rimTarget = key;
+      const draw = (l, r) => {
+        this._rimPosition = known ? [l, r] : null;
+        this.$rim.setAttribute("stroke-dasharray", [l, Math.max(0, 100 - l - r), r, 100].join(" "));
+      };
+      const from = this._rimPosition;
+      if (!known || !from || (!this.hasAttribute("data-panel-motion") &&
+          matchMedia("(prefers-reduced-motion: reduce)").matches)) {
+        draw(left, right);
+        return;
+      }
+      const distance = Math.max(Math.abs(left - from[0]), Math.abs(right - from[1]));
+      const duration = Math.max(180, 1400 * distance / 50);
+      const start = performance.now();
+      const step = now => {
+        const t = Math.max(0, Math.min(1, (now - start) / duration));
+        const k = t * t * (3 - 2 * t);
+        draw(from[0] + (left - from[0]) * k, from[1] + (right - from[1]) * k);
+        if (t < 1) this._rimFrame = requestAnimationFrame(step);
+      };
+      this._rimFrame = requestAnimationFrame(step);
+    }
+
+    _slatTarget() {
+      // Horizontal slats are halfway through the motor's rotation.
+      if (!this._groups(50,true).size) return null;
+      return [...this._selection].every(id =>
+        Math.abs(this._state(id).attributes.current_tilt_position-50)<=2) ? 0 : 50;
+    }
+
+    _direction(id) {
+      if (!this._moving(id)) return null;
+      const intent=this._motion.get(id);
+      return intent ? intent.direction : this._state(id).state==="opening" ? "open" : "close";
+    }
+
+    _manual(action, execute=false) {
+      const ids=[...this._selection];
+      const moving=ids.filter(id=>this._direction(id)===action);
+      const stops=moving.filter(id=>this._state(id).attributes.supported_features & SF_STOP);
+      const flag=action==="open"?SF_OPEN:SF_CLOSE;
+      const enabled=stops.length>0 || (!moving.length && ids.length && ids.every(id=>{
+        const state=this._state(id);
+        return this._available(state) && (state.attributes.supported_features & flag);
+      }));
+      const button=this.qs(".ctl-"+action);
+      button.disabled=!enabled;
+      button.dataset.active=String(moving.length>0);
+      button.title=stops.length?"Pause "+(action==="open"?"opening":"closing"):
+        action==="open"?"Open":"Close";
+      button.setAttribute("aria-label",button.title);
+      button.querySelector("path").setAttribute("d",stops.length?"M6 4h4v16H6zM14 4h4v16h-4z":
+        action==="open"?"M17 4v16L5 12z":"M7 4v16l12-8z");
+      if (!execute || !enabled || !this.isConnected || this.hass?.connected===false) return;
+      if (this.isEditorPreview()) {
+        if (this._samples.size) this._move(action==="open"?0:100);
+        return;
+      }
+      if (this._samples.size) return;
+      if (stops.length) this._send("stop_cover",stops,{});
+      else this._send(action+"_cover",ids,{});
+      this.render();
     }
 
     _stoppable() {
@@ -201,12 +291,14 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         let action;
         if (tilt) {
           if (!(flags & SF_SET_TILT_POSITION) || this._moving(id) ||
-              a.current_position===100 || !Number.isFinite(a.current_tilt_position) ||
+              !["open","closed"].includes(s.state) || ![0,50].includes(value) ||
+              !Number.isFinite(a.current_position) || a.current_position<0 || a.current_position>=100 ||
+              !Number.isFinite(a.current_tilt_position) || a.current_tilt_position<0 || a.current_tilt_position>100 ||
               this.config.slat_control===false) return new Map();
           action="set_cover_tilt_position";
-        } else if (value===0 && flags & SF_OPEN) action="open_cover";
+        } else if (flags & SF_SET_POSITION) action="set_cover_position";
+        else if (value===0 && flags & SF_OPEN) action="open_cover";
         else if (value===100 && flags & SF_CLOSE) action="close_cover";
-        else if (flags & SF_SET_POSITION) action="set_cover_position";
         else return new Map();
         if (!groups.has(action)) groups.set(action,[]);
         groups.get(action).push(id);
@@ -223,7 +315,9 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         for (const id of ids) {
           const previous=this._state(id);
           if (previous.attributes.current_position===position && !this._moving(id)) continue;
-          const intent={previous,position,until:Date.now()+30000};
+          const direction=service==="open_cover" || (service==="set_cover_position" &&
+            position>(previous.attributes.current_position ?? 50)) ? "open" : "close";
+          const intent={previous,position,direction,until:Date.now()+30000};
           context.set(id,intent);
           intents.set(id,intent);
         }
@@ -288,6 +382,15 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       const raw=Array.isArray(this.config.presets)?this.config.presets:[50];
       const middle=[...new Set(raw.map(Number).filter(n=>Number.isInteger(n)&&n>0&&n<100))].slice(0,3).sort((a,b)=>a-b);
       this.$presets.replaceChildren();
+      const direction=action=>{
+        const button=document.createElement("button");
+        button.type="button";
+        button.className="ctl ctl-"+action;
+        button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="currentColor"><path/></svg>';
+        button.onclick=()=>this._manual(action,true);
+        this.$presets.append(button);
+      };
+      direction("open");
       for (const target of [0,...middle,100]) {
         const button=document.createElement("button");
         button.type="button";
@@ -295,19 +398,19 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         button.className="preset"+(multi?" lbtn":"");
         if (target===0 || target===100) {
           button.dataset.act=target===0?"open":"close";
-          button.classList.add("ctl-"+button.dataset.act);
         }
         button.textContent=target===0?"Open":target===100?"Closed":target===50?"Half":target+"%";
         button.title=target+"% closed";
         button.onclick=()=>this._move(target);
         this.$presets.append(button);
       }
+      direction("close");
     }
 
     _showValue(input) {
       input.dataset.mixed="false";
       input.style.setProperty("--level",input.value+"%");
-      const text=input===this.$angle ? "Tilt "+input.value+"%" : input.value+"% closed";
+      const text=input.value+"% closed";
       input.setAttribute("aria-valuetext",text);
       this.$status.textContent=text;
     }
@@ -321,7 +424,7 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       const available=states.length>0 && states.every(s=>this._available(s));
       const moving=selected.some(id=>this._moving(id));
       const stop=this._stoppable();
-      this.$stop.hidden=!stop.length;
+      this.$stop.hidden=!stop.length || this._rows.length===1;
       this.$stop.title="Stop moving covers on this card";
       this.$stop.textContent=stop.length>1?"Stop all":"Stop";
       this.$card.toggleAttribute("data-stopping",!!stop.length);
@@ -355,11 +458,20 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         (venetian?"Venetian blind":blind?"Roller blind":"Curtain");
       const tilt=tiltSupport?allSame(states.map(s=>s.attributes.current_tilt_position)):null;
       const showTilt=tiltSupport || (sample && venetian);
-      this.$tilt.hidden=!showTilt;
-      this.$angle.disabled=!showTilt || !this._groups(50,true).size;
+      const target=this._slatTarget();
+      this.$slat.hidden=!showTilt;
+      this.$slat.disabled=target===null;
+      this.$slat.style.setProperty("--slat-angle", (Number.isFinite(tilt)?tilt*1.8:0)+"deg");
+      this.$slat.title=target===null?"Tilt unavailable":target===0?"Close slats":"Open slats";
+      this.$slat.setAttribute("aria-label",this.$slat.title);
+      this._manual("open");
+      this._manual("close");
+      this._setRim((values[0]??0)/2,(values[values.length-1]??0)/2,
+        this._rows.length>1 && values.some(v=>v!=null));
+      for (const fill of this.shadowRoot.querySelectorAll(".fill")) fill.style.width=(closed??0)/2+"%";
       this.$height.hidden=!sample && !this._groups(50).size;
       this.$position.disabled=this.$height.hidden;
-      this.$sliders.hidden=this.$height.hidden && !showTilt;
+      this.$sliders.hidden=this.$height.hidden;
       const description=closed===100?"Closed":closed===0?"Open":closed+"% closed";
       const missing=selected.filter(id=>!this._available(this._state(id)));
       const missingRow=this._rows.find(row=>row.entity===missing[0]);
@@ -368,15 +480,17 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       this.$status.textContent=sample?"Sample · "+(closed===null?"Mixed":description):
         !states.length?"Choose a cover":!available?problem:
         moving?"Moving":values.includes(null)?"Position unknown":closed==null?values.map(v=>v+"%").join(" / ")+" closed":
-        description+(showTilt && !this.$angle.disabled && Number.isFinite(tilt)?" · Tilt "+tilt+"%":"");
-      for (const [input,value] of [[this.$position,closed],[this.$angle,tilt]]) {
-        if (this._drag===input) { this._showValue(input); continue; }
+        showTilt && closed===0?"Lower to tilt":
+        description+(showTilt ? target===null?" · Tilt unavailable":target===0?" · Daylight":tilt===0?" · Opaque":"" : "");
+      const input=this.$position, value=closed;
+      if (this._drag===input) this._showValue(input);
+      else {
         input.dataset.mixed=String(!Number.isFinite(value));
         input.value=Number.isFinite(value)?value:50;
         input.style.setProperty("--level",input.value+"%");
         input.setAttribute("aria-valuetext",Number.isFinite(value)?value+"%":"No common position");
       }
-      for (const b of this.$presets.children) {
+      for (const b of this.$presets.querySelectorAll(".preset")) {
         const target=Number(b.dataset.closed);
         b.disabled=!sample && !this._groups(target).size;
         b.dataset.active=String(!moving && closed!=null && closed===target);
