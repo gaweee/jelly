@@ -1,13 +1,20 @@
 <ha-card>
   <div class="card">
-    <img class="camera-image" alt="Camera" />
-    <div class="overlay-top">
-      <div class="rec-pill">
-        <span class="rec-dot"></span>
+    <img class="camera-image" alt="" hidden />
+    <button class="view" type="button"></button>
+    <div class="top">
+      <div class="identity">
+        <span class="rec-dot" role="img" aria-label="Recording" title="Recording" hidden></span>
         <span class="rec-label"></span>
+        <select class="camera-select" aria-label="Choose camera" hidden></select>
       </div>
+      <span class="sample" hidden>Sample image</span>
+      <button class="refresh" aria-label="Refresh snapshot" title="Refresh snapshot" type="button">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+      </button>
     </div>
-    <div class="overlay-bottom">
+    <div class="bottom">
+      <span class="status" role="status"></span>
       <span class="timestamp"></span>
     </div>
   </div>

@@ -17,7 +17,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 |---|---|---|
 | Activity | jelly-activity-card.js | Show recorded and live changes for selected areas, domains and individual entities. |
 | Agenda | jelly-agenda-card.js | Select a calendar, number of weeks, event list and location visibility. |
-| Camera | jelly-camera-card.js | Select a camera and still-image refresh interval. |
+| Camera | jelly-camera-card.js | Choose a default camera and optional additional cameras. Switch on the card or in live view. |
 | Clock | jelly-clock-card.js | Choose time format, time zone, optional subtitle or text entity. |
 | Curtain | jelly-curtain-card.js | Select a single cover or ordered curtain layers, roles and optional tilt. |
 | Device | jelly-device-card.js | Select a toggle, image and up to four action shortcuts. |
@@ -53,3 +53,15 @@ Select **Areas** and **Tracked domains** to follow matching devices in those are
 Activity requests Home Assistant history (48 hours and 200 entries by default), then displays it alongside live updates. Only entities covered by Recorder have historical data. A missing history result can also mean no data in the chosen time window. The card never changes Recorder. It no longer writes browser history. Old browser entries are ignored. The editor labels its examples **Sample events** and never requests history or subscribes to changes.
 
 Power changes take priority over simultaneous level adjustments. Meaningful adjustments such as brightness changes while on are automatic. Cosmetic changes are ignored. Enter a time group size, choose its unit and optionally name it. Clear a group's size to remove it. Timestamps use the Home Assistant profile's date order, clock and time zone.
+
+
+## Camera
+
+1. Pick a default Home Assistant camera. Add any other cameras to the same card and optionally give them short names.
+2. Choose **Fit entire image** to preserve the frame or **Fill and crop** to fill the tile. Adjust the image position to keep the desired area visible.
+3. Choose a snapshot interval or **Manual**. Use the refresh button for a new picture. Opening the dashboard or switching cameras requests an initial snapshot.
+4. Choose what a tap does. **Open live view** starts muted. You can change the selected camera without closing the dialog. **Open camera details** uses Home Assistant's entity panel. **Do nothing** disables picture taps while keeping the selector and refresh available.
+
+The selector appears only for multiple cameras. Hiding the camera name leaves a compact camera control. Selection is local to each card and resets to the default when the card is recreated. The editor uses labelled illustrations. It never requests a camera frame itself.
+
+The recording dot depends on the selected entity reporting recording. **Last updated** is the time the browser received the picture. A failed refresh dims the old picture and shows its age even when the normal timestamp is hidden. Snapshot loading pauses while the card is off screen, the tab is hidden or the live dialog is open. Actual playback depends on the camera and its Home Assistant stream support.

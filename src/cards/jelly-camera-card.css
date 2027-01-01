@@ -1,108 +1,33 @@
-ha-card {
-  container-name: camera-card;
+ha-card { container-name: camera-card; }
+.card { position:relative; background:#14161d; height:100%; overflow:hidden; color:white; }
+.card [hidden], .status:empty, .timestamp:empty { display:none; }
+.camera-image, .view { position:absolute; inset:0; width:100%; height:100%; }
+.view { border:0; background:transparent; padding:0; cursor:pointer; }
+.view:disabled { cursor:default; pointer-events:none; }
+.view:focus-visible { outline:3px solid #aaceff; outline-offset:-4px; }
+.top,.bottom { position:absolute; right:0; left:0; display:flex; align-items:center; gap:8px; padding:10px; pointer-events:none; }
+.top { top:0; }
+.bottom { bottom:0; flex-direction:column; align-items:flex-start; gap:4px; }
+.identity,.refresh,.sample,.timestamp,.status {
+  display:flex; align-items:center; gap:7px; background:rgb(9 12 18 / .76);
+  color:#fff; border-radius:22px; font-size:clamp(12px,3cqw,15px);
+  padding:7px 12px; font-weight:500; line-height:1.25;
+}
+.identity { min-width:0; padding:0 12px; min-height:36px; }
+.rec-label { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.rec-dot { flex:none; width:8px; height:8px; border-radius:50%; background:#ff5147; }
+.camera-select,.refresh { pointer-events:auto; cursor:pointer; color-scheme:dark; }
+.camera-select { max-width:100%; min-width:0; height:38px; font:inherit; background:transparent; color:white; border:none; }
+.camera-select option { color:white; background:#212330; }
+.refresh { flex:none; width:38px; height:38px; justify-content:center; padding:0; border:none; }
+.sample,.refresh { margin-left:auto; }
+.sample,.timestamp { font-size:11px; white-space:nowrap; }
+.status { border-radius:10px; font-size:12px; color:#ffe4b6; }
+.card[data-state="stale"] .camera-image { opacity:.56; }
+@container camera-card (height < 150px) {
+  .top,.bottom { padding:6px 8px; }
+  .timestamp,.status { padding:4px 8px; }
 }
 
-/* ===== Card shell ===== */
-.card {
-  position: relative;
-  background: #111;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-
-/* ===== Camera still image ===== */
-.camera-image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  z-index: 0;
-}
-
-/* ===== Overlays ===== */
-.overlay-top,
-.overlay-bottom {
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  padding: 12px 14px;
-  pointer-events: none;
-}
-
-.overlay-top {
-  top: 0;
-  justify-content: flex-start;
-  align-items: flex-start;
-}
-
-.overlay-bottom {
-  bottom: 0;
-  justify-content: flex-start;
-  align-items: flex-end;
-}
-
-/* ===== Recording pill (top-left) ===== */
-.rec-pill {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border-radius: 20px;
-  padding: 5px 12px 5px 8px;
-}
-
-.rec-dot {
-  width: clamp(6px, 1.2cqw, 10px);
-  height: clamp(6px, 1.2cqw, 10px);
-  border-radius: 50%;
-  background: #ff3b30;
-  flex-shrink: 0;
-  animation: rec-blink 1.6s ease-in-out infinite;
-}
-
-@keyframes rec-blink {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: 0.3; }
-}
-
-.rec-label {
-  color: #fff;
-  font-size: clamp(10px, 2.2cqw, 14px);
-  font-weight: 500;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 200px;
-}
-
-/* ===== Timestamp (bottom-left) ===== */
-.timestamp {
-  color: rgba(255, 255, 255, 0.85);
-  font-size: clamp(9px, 1.8cqw, 13px);
-  font-weight: 400;
-  line-height: 1.2;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
-  white-space: nowrap;
-}
-
-/* ===== Error / loading states ===== */
-.card[data-state="unavailable"] .camera-image {
-  display: none;
-}
-
-.card[data-state="unavailable"]::after {
-  content: "Camera unavailable";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--jelly-text-2);
-  font: inherit;
-}
+.camera-select.compact { width:26px; color:transparent; background:center / 22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.7'%3E%3Cpath d='M3 7h4l2-3h6l2 3h4v13H3z'/%3E%3Ccircle cx='12' cy='13' r='4'/%3E%3C/svg%3E"); appearance:none; }
+.camera-select.compact option { color:white; }
