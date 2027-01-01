@@ -49,7 +49,7 @@ input[data-mixed=true]::-moz-range-thumb {opacity:0}
 @container curtain-card (max-width:320px) {
   .card {padding-inline:9px}
   .header,.presets {gap:4px}
-  .card[data-multi] .header-icon,.card[data-stopping] .header-icon {display:none}
+  .card[data-multi] .header-icon {display:none}
   .layer-chip {padding-inline:6px}
   .layers {max-width:46%}
   .presets button {font-size:12px;flex-basis:40px}
@@ -57,10 +57,46 @@ input[data-mixed=true]::-moz-range-thumb {opacity:0}
   .status {font-size:11px}
   .sliders,.sliders label {gap:5px}
 }
+@container curtain-card (max-width:275px) {
+  .card[data-stopping] .header-icon {display:none}
+}
 @container curtain-card (max-width:230px) {
   .header-icon {display:none}
   .presets {gap:2px}
   .presets button {flex-basis:34px;font-size:11px;padding-inline:1px}
   .layers {max-width:45%}
   .layer-chip {padding:0 4px;font-size:11px}
+}
+
+/* Short dashboard rows share the top line with presets. */
+@container curtain-card (max-height:108px) {
+  .card {display:grid;grid-template-columns:minmax(0,1fr) 35%;grid-template-rows:1fr 24px;align-items:center;padding:3px 10px;gap:1px 8px}
+  .header {grid-area:1/1;min-height:0;gap:6px}
+  .presets {grid-area:1/2;gap:4px;min-width:0}
+  .sliders {grid-area:2/1/3/-1}
+  .card:has(.sliders[hidden]) {grid-template-rows:1fr}
+  .title {font-size:14px;line-height:17px}
+  .status {font-size:11px;line-height:15px}
+  .header-icon {width:31px;height:31px}
+  .card[data-multi] .header-icon {display:none}
+  .layers {max-width:55%;order:1}
+  .layer-chip {padding-inline:6px}
+  button {height:31px}
+}
+@container curtain-card (max-height:108px) and (max-width:600px) {
+  .card {grid-template-columns:minmax(0,1fr) minmax(132px,40%);grid-template-rows:1fr 28px;padding:2px 8px;gap:1px 7px}
+  .header {grid-column:1/-1}
+  .sliders {grid-area:2/1;gap:6px}
+  .sliders label {gap:4px}
+  .presets {grid-area:2/2}
+  .presets button {height:27px;font-size:12px;flex-basis:40px;padding-inline:1px}
+  .card:has(.sliders[hidden]) {grid-template-rows:1fr 28px}
+  .card:has(.sliders[hidden]) .presets {grid-column:1/-1}
+}
+@container curtain-card (min-height:109px) and (max-width:440px) {
+  .card[data-multi] .header-icon {display:none}
+  .header {gap:5px}
+  .layers {order:1}
+  .layer-chip,.stop-all {padding-inline:5px;font-size:12px}
+  .title {font-size:14px}
 }

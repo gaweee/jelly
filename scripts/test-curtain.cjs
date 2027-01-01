@@ -176,6 +176,38 @@ const path = require("node:path");
       editor.remove();
     });
     await expectCalls();
+    // Short rows must preserve the layer hit targets when Stop appears.
+    await page.evaluate(async () => {
+      const {card, single, layered, report} = curtain;
+      card.preview = false;
+      for (const [width,height,config] of [
+        [303,151,single], [618,72,{...single,slat_control:true}],
+        [514,72,layered], [400,66,layered], [361,120,layered]
+      ]) {
+        card.style.width = width+"px";
+        card.style.height = height+"px";
+        await card.setConfig({...config,name:"Window shades",presets:[50]});
+        let layerX;
+        for (const state of ["open","closing"]) {
+          report(state,state,config.slat_control ? 143 : 15);
+          const root = card.shadowRoot, box = card.getBoundingClientRect();
+          const layer = root.querySelector(".layer-chip");
+          if (height<=100 && layer) {
+            const x = layer.getBoundingClientRect().left;
+            if (layerX !== undefined && layerX !== x) throw Error("Layer moved during motion");
+            layerX = x;
+          }
+          if (root.querySelector(".stop-all").hidden !== (state==="open")) throw Error("Stop visibility");
+          for (const el of root.querySelectorAll("button,input,.title,.status,.layers,.presets")) {
+            const r = el.getBoundingClientRect();
+            if (!r.width) continue;
+            if (r.left<box.left-1 || r.right>box.right+1 || r.top<box.top-1 ||
+                r.bottom>box.bottom+1 || el.scrollWidth>el.clientWidth+1)
+              throw Error(width+"px clipped "+el.className);
+          }
+        }
+      }
+    });
     await card.evaluate(el => el.remove());
     assert.deepEqual(requests, []);
     assert.deepEqual(errors, []);
