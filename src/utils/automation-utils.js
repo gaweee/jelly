@@ -55,7 +55,7 @@ export function executeShortcut(hass, shortcut) {
           serviceData.variables = paramData;
         } catch (e) {
           // Show user-friendly error notification
-          const errorMsg = `Invalid JSON in shortcut parameters. Use format: {"key": "value"} or {"percentage": 75}. Error: ${e.message}`;
+          const errorMsg = "Open the card editor and review the script inputs for this shortcut.";
           console.error("Jelly:", errorMsg);
           
           // Try to show a notification if available

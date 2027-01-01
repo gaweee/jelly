@@ -11,8 +11,7 @@
  *   _defaultEntry()           — New blank entry object
  *
  * Supported field types:
- *   "text"   → <ha-textfield>     (fires "change")
- *   "icon"   → <ha-icon-picker>   (fires "value-changed", needs hass)
+ *   "text", "icon" → <ha-form> with text or icon selector
  *   "entity" → <ha-form> with entity selector (handles lazy-loading, needs hass)
  *   "boolean", "number" → typed <ha-form> selectors
  *   "select" → <ha-form> with select selector; descriptor needs options: [{ value, label }]
@@ -86,7 +85,7 @@ const EDITOR_CSS = `
   .entry-fields ha-entity-picker { width: 100%; }
 
   .entry-actions {
-    display: flex; align-items: center; flex-shrink: 0;
+    display: flex; flex-direction: column; align-items: center; flex-shrink: 0;
   }
   .entry-actions button {
     background: none; border: none;
@@ -98,6 +97,8 @@ const EDITOR_CSS = `
     padding: 0;
   }
   .entry-actions button:hover { opacity: 1; }
+  .entry-actions button.move { color: var(--primary-text-color); opacity: .85; }
+  .entry-actions button.move:disabled { opacity: .2; cursor: default; }
 
   .add-btn {
     width: 100%; padding: 10px; margin-top: 4px;
@@ -151,7 +152,7 @@ export class JellyManagedEntriesEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    this.querySelectorAll('ha-icon-picker, ha-form')
+    this.querySelectorAll('ha-form')
       .forEach(el => { el.hass = hass; });
   }
 
@@ -252,7 +253,7 @@ export class JellyManagedEntriesEditor extends HTMLElement {
     // Hydrate components that need hass (immediate + deferred for lazy-upgraded elements)
     if (this._hass) {
       const hydrate = () => {
-        this.querySelectorAll('ha-icon-picker, ha-form')
+        this.querySelectorAll('ha-form')
           .forEach(el => { el.hass = this._hass; });
       };
       hydrate();
@@ -270,7 +271,6 @@ export class JellyManagedEntriesEditor extends HTMLElement {
   _buildConfigField(field) {
     const container = document.createElement('div');
     container.className = 'jelly-field';
-    container.innerHTML = `<label>${field.label}</label>`;
     const el = this._createFieldElement(field, this._config, field.key, () => this._fire());
     container.appendChild(el);
     return container;
@@ -308,8 +308,7 @@ export class JellyManagedEntriesEditor extends HTMLElement {
     }
     row.appendChild(fields);
 
-    // Delete button
-    row.appendChild(this._buildActions(idx));
+    row.appendChild(this._buildActions(idx, total));
     return row;
   }
 
@@ -325,119 +324,66 @@ export class JellyManagedEntriesEditor extends HTMLElement {
    * @returns {HTMLElement}
    */
   _createFieldElement(schema, target, prop, onChange, entryKey) {
-    switch (schema.type) {
-      case 'text': {
-        const input = document.createElement('ha-textfield');
-        input.label = schema.label;
-        input.value = entryKey ? (target[prop]?.[entryKey] || '') : (target[prop] || '');
-        input.addEventListener('change', (e) => {
-          if (entryKey) {
-            target[prop] = { ...target[prop], [entryKey]: e.target.value };
-          } else {
-            target[prop] = e.target.value;
-          }
-          onChange();
-        });
-        return input;
-      }
-      case 'icon': {
-        const picker = document.createElement('ha-icon-picker');
-        picker.label = schema.label;
-        picker.value = entryKey ? (target[prop]?.[entryKey] || '') : (target[prop] || '');
-        picker.addEventListener('value-changed', (e) => {
-          if (entryKey) {
-            target[prop] = { ...target[prop], [entryKey]: e.detail.value };
-          } else {
-            target[prop] = e.detail.value;
-          }
-          onChange();
-        });
-        return picker;
-      }
-      case 'entity': {
-        const name = entryKey || String(prop);
-        const form = document.createElement('ha-form');
-        const domainFilter = schema.domain
-          ? (Array.isArray(schema.domain) ? schema.domain : [schema.domain])
-          : undefined;
-        form.schema = [{
-          name,
-          selector: { entity: domainFilter ? { domain: domainFilter } : {} },
-        }];
-        form.data = { [name]: entryKey ? (target[prop]?.[entryKey] || '') : (target[prop] || '') };
-        form.computeLabel = () => schema.label;
-        if (this._hass) form.hass = this._hass;
-        form.addEventListener('value-changed', (e) => {
-          const val = e.detail.value?.[name] ?? '';
-          if (entryKey) {
-            target[prop] = { ...target[prop], [entryKey]: val };
-          } else {
-            target[prop] = val;
-          }
-          onChange();
-        });
-        return form;
-      }
-      case 'boolean':
-      case 'number': {
-        const name = entryKey || String(prop);
-        const form = document.createElement('ha-form');
-        const boolean = schema.type === 'boolean';
-        const selector = boolean ? { boolean: {} }
-          : { number: { mode: 'box', min: schema.min, step: schema.step } };
-        const current = entryKey ? target[prop]?.[entryKey] : target[prop];
-        form.schema = [{ name, selector }];
-        form.data = { [name]: current ?? (boolean ? false : schema.min) };
-        form.computeLabel = () => schema.label;
-        if (this._hass) form.hass = this._hass;
-        form.addEventListener('value-changed', e => {
-          e.stopPropagation();
-          const value = e.detail?.value?.[name];
-          const row = entryKey ? target[prop] : target;
-          if (value == null || value === '') delete row[name];
-          else if (boolean && typeof value === 'boolean') row[name] = value;
-          else if (!boolean && Number.isInteger(Number(value)) && Number(value) >= schema.min) {
-            row[name] = Number(value);
-          } else return;
-          onChange();
-        });
-        return form;
-      }
-      case 'select': {
-        // Dropdown via ha-form select selector. schema.options: [{ value, label }]
-        const name = entryKey || String(prop);
-        const form = document.createElement('ha-form');
-        form.schema = [{
-          name,
-          selector: { select: { options: schema.options || [], mode: 'dropdown' } },
-        }];
-        form.data = { [name]: entryKey ? (target[prop]?.[entryKey] ?? '') : (target[prop] ?? '') };
-        form.computeLabel = () => schema.label;
-        if (this._hass) form.hass = this._hass;
-        form.addEventListener('value-changed', (e) => {
-          const val = e.detail.value?.[name] ?? '';
-          if (entryKey) {
-            target[prop] = { ...target[prop], [entryKey]: val };
-          } else {
-            target[prop] = val;
-          }
-          onChange();
-        });
-        return form;
-      }
-      default:
-        return document.createElement('div');
+    const name = entryKey || String(prop);
+    const row = entryKey ? target[prop] : target;
+    const form = document.createElement('ha-form');
+    const { type, domain, options, min, step } = schema;
+    let selector = { [type]: {} };
+    if (type === 'entity' && domain) {
+      selector = { entity: { domain: Array.isArray(domain) ? domain : [domain] } };
+    } else if (type === 'select') {
+      selector = { select: { options: options || [], mode: 'dropdown' } };
+    } else if (type === 'number') {
+      selector = { number: { mode: 'box', min, step } };
     }
+    const fallback = schema.default ?? (type === 'boolean' ? false : type === 'number' ? min : '');
+    form.schema = [{ name, selector }];
+    form.data = { [name]: row[name] ?? fallback };
+    form.computeLabel = () => schema.label;
+    if (this._hass) form.hass = this._hass;
+    form.addEventListener('value-changed', event => {
+      event.stopPropagation();
+      let value = event.detail?.value?.[name];
+      if (value == null || value === '') {
+        delete row[name];
+      } else {
+        if (type === 'boolean' && typeof value !== 'boolean') return;
+        if (type === 'number') {
+          value = Number(value);
+          if (!Number.isInteger(value) || value < min) return;
+        }
+        row[name] = value;
+      }
+      // HA echoes our config without rebuilding the form. Keep its controlled data current.
+      form.data = { [name]: row[name] ?? fallback };
+      onChange();
+    });
+    return form;
   }
 
-  /** Build the delete button for a row */
-  _buildActions(idx) {
+  /** Keyboard and touch alternatives to drag sorting. */
+  _buildActions(idx, total) {
     const actions = document.createElement('div');
     actions.className = 'entry-actions';
+    if (total > 1) {
+      for (const delta of [-1, 1]) {
+        const move = document.createElement('button');
+        move.type = 'button';
+        move.className = 'move';
+        move.textContent = delta < 0 ? '↑' : '↓';
+        move.title = delta < 0 ? 'Move up' : 'Move down';
+        move.setAttribute('aria-label', move.title);
+        const newIndex = idx + delta;
+        move.disabled = newIndex < 0 || newIndex >= total;
+        move.addEventListener('click', () => this._onSort({ detail: { oldIndex: idx, newIndex } }));
+        actions.appendChild(move);
+      }
+    }
     const b = document.createElement('button');
     b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>`;
     b.type = 'button';
     b.title = 'Remove';
+    b.setAttribute('aria-label', b.title);
     b.addEventListener('click', () => this._removeEntry(idx));
     actions.appendChild(b);
     return actions;

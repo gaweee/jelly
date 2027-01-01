@@ -1,3 +1,4 @@
+import { scriptInputs } from "./utils/script-inputs.js";
 // Shared editor shell for all Jelly cards.
 // Each widget supplies its own schema via static editorSchema.
 // Falls back to a simple entity picker when no schema is provided.
@@ -38,6 +39,7 @@ class JellyCardEditor extends HTMLElement {
     this._hass = hass;
     if (this._form) {
       this._form.hass = hass;
+      this._refreshInputs();
     }
   }
 
@@ -61,9 +63,20 @@ class JellyCardEditor extends HTMLElement {
 
     form.addEventListener("value-changed", (ev) => {
       ev.stopPropagation();
+      const previous = this._config;
       this._config = this._fromForm
         ? this._fromForm(this._config, ev.detail.value)
         : { ...this._config, ...ev.detail.value };
+      for (const key of Object.keys(previous)) {
+        if (/^shortcut_\d+_automation$/.test(key) && previous[key] !== this._config[key]) {
+          delete this._config[key.replace(/automation$/, "parameter")];
+        }
+      }
+      if (!this._fromForm) {
+        for (const {name} of this._schema) {
+          if (ev.detail.value[name] === undefined) delete this._config[name];
+        }
+      }
       // Rebuild schema when config changes to handle conditional fields
       this._updateSchema();
       this._form.schema = this._schema;
@@ -78,7 +91,36 @@ class JellyCardEditor extends HTMLElement {
     });
 
     this._form = form;
-    this.appendChild(form);
+    this.prepend(form);
+  }
+
+  _refreshInputs() {
+    const slots = this._slots || [];
+    const signature = () => JSON.stringify(slots.map(i => {
+      const id = this._config[`shortcut_${i}_automation`];
+      return [id, this._config[`shortcut_${i}_parameter`], this._hass?.services?.script?.[id?.slice(7)]?.fields];
+    }));
+    if (signature() !== this._inputSignature) {
+      this._inputSignature = signature();
+      this._inputs?.remove();
+      this._inputs = document.createElement("div");
+      for (const slot of slots) {
+        const key = `shortcut_${slot}_parameter`;
+        this._inputs.append(scriptInputs(slot, this._config, this._hass, (value, rebuild) => {
+          this._config = { ...this._config };
+          if (value) this._config[key] = value;
+          else delete this._config[key];
+          this._form.data = this._formData();
+          this._inputSignature = rebuild ? undefined : signature();
+          this._refreshInputs();
+          this.dispatchEvent(new CustomEvent("config-changed", {
+            detail: { config: this._config }, bubbles: true, composed: true
+          }));
+        }));
+      }
+      this.append(this._inputs);
+    }
+    for (const form of this._inputs.querySelectorAll("ha-form")) form.hass = this._hass;
   }
 
   /* Config → form data (identity unless the schema supplies toForm) */
@@ -102,6 +144,9 @@ class JellyCardEditor extends HTMLElement {
         if (normalized) this._config = normalized;
       }
     }
+    this._slots = this._schema.filter(s => s.scriptInputs).map(s => s.scriptInputs);
+    this._schema = this._schema.filter(s => !s.scriptInputs);
+    this._refreshInputs();
     this._schema = this._schema.map(field => field.name === "entity" && this._requiresEntity
       ? { ...field, required: true } : field);
     if (this._minUnits && !this._schema.some(s => s.name === "card_units")) {

@@ -40,3 +40,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 The collection implements cards. Dashboard arrangements, scripts, helpers, device credentials and integrations stay in your own installation. Never put passwords, access tokens or private call credentials into card options or public web files.
 
 See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).
+
+## Script shortcuts
+
+In Device or Knob, select a script as a shortcut. Scroll to the matching **Shortcut inputs** section. Home Assistant supplies the script’s published controls, such as an entity picker or a number slider. For an extra variable, enter its name, choose Text, Number, Switch, List or Group, and press **Add input**. Set its value and save the card. Changing the shortcut to a different script clears its previous inputs. Existing saved parameters load automatically.

@@ -26,7 +26,7 @@ class JellyCurtainEditor extends JellyManagedEntriesEditor {
       { key: 'slat_control', label: 'Show slat tilt control for supported blinds', type: 'boolean' },
       { key: 'default_layer', label: 'Initial layer index (first is 0)', type: 'number', min: 0, step: 1 },
       {
-        key: 'icon_set', label: 'Icon set', type: 'select',
+        key: 'icon_set', label: 'Icon set', type: 'select', default: 'curtain',
         options: [
           { value: 'curtain', label: 'Curtains (side drapes)' },
           { value: 'blind',   label: 'Blinds (roller)' },
@@ -40,7 +40,7 @@ class JellyCurtainEditor extends JellyManagedEntriesEditor {
       { key: 'entity', label: 'Cover Entity', type: 'entity', domain: ['cover'] },
       { key: 'name',   label: 'Chip label (e.g. Inner)', type: 'text' },
       {
-        key: 'role', label: 'Role', type: 'select',
+        key: 'role', label: 'Role', type: 'select', default: 'auto',
         options: [
           { value: 'auto',  label: 'Auto (Outer = day, Inner = night, else none)' },
           { value: 'day',   label: 'Day curtain' },

@@ -9,6 +9,7 @@ class JellySipEditor extends JellyManagedEntriesEditor {
 
   static get configSchema() {
     return [
+      { key: 'card_units', label: 'Height in grid units', type: 'number', min: 2, step: 1 },
       { key: 'name', label: 'Card Title', type: 'text' },
     ];
   }

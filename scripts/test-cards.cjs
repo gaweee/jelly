@@ -3,7 +3,31 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const tags=require('../dist/cards/index.json');
 const path=require('node:path');
-const fs=require('node:fs');
+// Deliberately cover each schema with typed inputs and distinct linked entities.
+const edits={
+  'jelly-activity-card':{entities:['light.fixture'],max_hours:12,persist:true},
+  'jelly-agenda-card':{entity:'calendar.fixture',weeks:'5',show_location:true},
+  'jelly-camera-card':{entity:'camera.fixture',name:'Example',refresh_interval:'30'},
+  'jelly-clock-card':{time_format:'12',time_zone:'UTC',subtitle:'Example',invert:true},
+  'jelly-curtain-card':{name:'Example',slat_control:true,layers:{entity:'cover.fixture',name:'Sheer',role:'day'}},
+  'jelly-device-card':{entity:'fan.fixture',name:'Example'},
+  'jelly-generic-card':{entity:'switch.fixture',name:'Example'},
+  'jelly-group-toggle-card':{entity:'group.fixture',name:'Example',dense:true},
+  'jelly-hvac-card':{entity:'climate.fixture',min_temp:18,max_temp:29},
+  'jelly-image-card':{name:'Example',fit:'contain',borderless:true},
+  'jelly-knob-card':{entity:'light.fixture',step:5,reverse:true},
+  'jelly-placeholder-card':{widget:'Example',missing:'Test integration',rows:4},
+  'jelly-printer-card':{entity:'sensor.fixture',name:'Example',progress_entity:'sensor.progress'},
+  'jelly-scene-card':{name:'Example',entries:{entity:'scene.fixture',name:'Scene',icon:'mdi:lamp'}},
+  'jelly-sensor-graph':{entity:'sensor.fixture',entity2:'sensor.aux',range:'7d'},
+  'jelly-sip-card':{name:'Example',entries:{name:'Phone',icon:'mdi:phone',url:'sip:example@example.invalid'}},
+  'jelly-solar-card':{entity:'sensor.power',generation_entity:'sensor.energy',consumption_entity:'sensor.usage'},
+  'jelly-toggle-card':{entity:'light.fixture',icon:'mdi:lamp',name:'Example'},
+  'jelly-tv-card':{entity:'media_player.fixture',name:'Example'},
+  'jelly-vacuum-card':{entity:'vacuum.fixture',battery_entity:'sensor.battery',name:'Example'},
+  'jelly-weather-card':{entity:'weather.fixture',days:'7',show_precip:false}
+};
+assert.deepEqual(Object.keys(edits).sort(),tags);
 const file=t=>path.resolve(__dirname,'../dist',t?'cards/'+t+'.js':'jelly.js');
 async function run(){
   const browser=await chromium.launch({channel:process.env.JELLY_BROWSER || 'chrome',headless:true});
@@ -17,14 +41,14 @@ async function run(){
       await page.goto('https://cards.invalid/');
       await page.addScriptTag({path:file(tag),type:'module'});
       try{
-        await page.evaluate(async tag=>{
+        await page.evaluate(async ({tag,fields})=>{
           const check=(value,msg)=>{if(!value)throw Error(tag+' '+msg)};
           const ctor=customElements.get(tag);
           check(ctor&&window.customCards.length===1&&window.customCards[0].type===tag,'picker registration');
           const calls=[];
           const hass={states:{},config:{time_zone:'UTC',unit_system:{temperature:'°C'}},locale:{language:'en'},
             connected:true,callService:(...args)=>calls.push(args),callApi:()=>{calls.push('api');return Promise.resolve([])},
-            callWS:async()=>{calls.push('ws');return {}},connection:{subscribeEvents:async()=>{calls.push('events');return ()=>{}}}};
+            callWS:async()=>{calls.push('ws');return {}},connection:{subscribeMessage:async()=>{calls.push('subscribe');return ()=>{}},subscribeEvents:async()=>{calls.push('events');return ()=>{}}}};
           const config={...await ctor.getStubConfig(hass),type:'custom:'+tag,custom_unknown:42};
           const card=document.createElement(tag);
           card.preview=true;
@@ -33,25 +57,51 @@ async function run(){
           check(card.shadowRoot,'missing preview');
           const editor=await ctor.getConfigElement();
           editor.hass=hass;editor.setConfig(config);document.body.appendChild(editor);
-          let changed;
-          editor.addEventListener('config-changed',e=>changed=e.detail.config);
-          const root=editor.shadowRoot||editor;
-          const field=root.querySelector('ha-textfield');
-          const form=root.querySelector('ha-form');
-          if(field && editor.localName!=='jelly-card-editor'){
-            field.value='Example';field.dispatchEvent(new Event('change',{bubbles:true}));
-          } else if(form){
-            check(form.schema?.length,'empty schema');
-            const key=form.schema.find(x=>x.name==='name'||x.name==='title')?.name || form.schema[0].name;
-            form.dispatchEvent(new CustomEvent('value-changed',{detail:{value:{...form.data,[key]:'Example'}},bubbles:true}));
-          } else throw Error('No editor controls');
-          check(changed&&changed.type===config.type&&changed.custom_unknown===42,'edit dropped config');
-          editor.setConfig(changed);
-          await card.setConfig(changed);
+          // Model HA form events and echo serialized saves back into the editor.
+          let saved;
+          editor.addEventListener('config-changed',e=>saved=JSON.parse(JSON.stringify(e.detail.config)));
+          const root=el=>el.shadowRoot||el;
+          const match=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+          function control(scope,key){
+            const form=[...scope.querySelectorAll('ha-form')].find(f=>f.schema?.some(s=>s.name===key));
+            check(form,'missing control '+key);
+            return form;
+          }
+          function visit(el,values,write,list){
+            for(const [key,value] of Object.entries(values)){
+              if(key==='layers'||key==='entries'){
+                if(write) root(el).querySelector('.add-btn').click();
+                check(saved[key]?.length===(config[key]?.length||0)+1,'add '+key);
+                visit(el,value,write,key);
+                continue;
+              }
+              const scope=list?[...root(el).querySelectorAll('.entry-row')].at(-1):root(el);
+              const form=control(scope,key);
+              if(write){
+                saved=undefined;
+                form.dispatchEvent(new CustomEvent('value-changed',{
+                  detail:{value:{...form.data,[key]:value}},bubbles:true
+                }));
+                check(saved?.type===config.type&&saved.custom_unknown===42,'edit dropped config '+key);
+                el.setConfig(structuredClone(saved));
+              }else{
+                check(match(form.data[key],value),'reopened control '+key);
+              }
+              check(match((list?saved[list].at(-1):saved)[key],value),'saved value '+key);
+            }
+          }
+          visit(editor,fields,true);
+          editor.remove();
+          const reopened=await ctor.getConfigElement();
+          check(reopened!==editor,'editor reused');
+          reopened.setConfig(structuredClone(saved));reopened.hass=hass;
+          document.body.appendChild(reopened);
+          visit(reopened,fields,false);
+          await card.setConfig(saved);
           await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
           check(calls.length===0,'unexpected preview actions '+JSON.stringify(calls));
-          editor.remove();card.remove();
-        },tag);
+          reopened.remove();card.remove();
+        },{tag,fields:edits[tag]});
       }catch(e){failures.push(tag+': '+e.message.slice(0,240));}
     }
     await page.goto('https://cards.invalid/');

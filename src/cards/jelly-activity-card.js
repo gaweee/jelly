@@ -131,7 +131,7 @@ if (!customElements.get("jelly-activity-card")) customElements.define(
     static get cardDomains() { return []; }
 
     static get editorSchema() {
-      return {
+      const fields = {
         schema: [
           { name: "name", selector: { text: {} } },
           {
@@ -187,6 +187,60 @@ if (!customElements.get("jelly-activity-card")) customElements.define(
           max_hours: "Max Age (hours)",
           refresh_interval: "Refresh Interval",
         },
+      };
+      return (config = {}) => {
+        const buckets = Array.isArray(config.time_buckets) ? config.time_buckets : [];
+        const timed = buckets.filter(row => Number.isFinite(row?.seconds));
+        const older = buckets.find(row => row?.seconds == null || row.seconds === Infinity);
+        const schema = [...fields.schema];
+        const labels = { ...fields.labels };
+        // The final empty duration adds a row. Clear a duration to remove its row.
+        for (let i = 0; i <= timed.length; i++) {
+          const age = `bucket_${i}_seconds`, title = `bucket_${i}_title`;
+          schema.push({ name: age, selector: { number: { min: 1, step: 1, mode: "box" } } });
+          labels[age] = i === timed.length
+            ? "Add a time group by entering its maximum age in seconds"
+            : `Group ${i + 1} · Maximum age in seconds (clear to remove)`;
+          if (i === timed.length) continue;
+          schema.push({ name: title, selector: { text: {} } });
+          labels[title] = `Group ${i + 1} · Heading`;
+        }
+        if (timed.length || older) {
+          schema.push({ name: "bucket_older", selector: { text: {} } });
+          labels.bucket_older = "Heading for older events (clear all groups to restore defaults)";
+        }
+        return {
+          schema, labels,
+          toForm(cfg) {
+            const data = { ...cfg };
+            delete data.time_buckets;
+            timed.forEach((row, i) => {
+              data[`bucket_${i}_seconds`] = row.seconds;
+              data[`bucket_${i}_title`] = row.title || "";
+            });
+            if (older) data.bucket_older = older.title || "";
+            return data;
+          },
+          fromForm(cfg, data) {
+            const out = { ...cfg };
+            for (const { name } of [...fields.schema, { name: "card_units" }]) {
+              if (data[name] == null) delete out[name];
+              else out[name] = data[name];
+            }
+            const groups = [];
+            for (let i = 0; i <= timed.length; i++) {
+              const seconds = Number(data[`bucket_${i}_seconds`]);
+              if (!Number.isInteger(seconds) || seconds < 1) continue;
+              const title = data[`bucket_${i}_title`]?.trim() || `Within ${seconds} seconds`;
+              groups.push({ ...timed[i], title, seconds });
+            }
+            const fallback = data.bucket_older?.trim();
+            if (fallback) groups.push({ ...older, title: fallback });
+            if (groups.length) out.time_buckets = groups;
+            else delete out.time_buckets;
+            return out;
+          },
+        };
       };
     }
     static async getConfigElement() { return await JellyCardBase.getConfigElement.call(this); }
@@ -378,7 +432,8 @@ if (!customElements.get("jelly-activity-card")) customElements.define(
 
     _resolveBuckets(custom) {
       if (!Array.isArray(custom) || !custom.length) return DEFAULT_BUCKETS;
-      const b = custom.map(x => ({ title: x?.title || "Other", seconds: x?.seconds ?? Infinity }));
+      const b = custom.map(x => ({ title: x?.title || "Other", seconds: x?.seconds ?? Infinity }))
+        .sort((a, b) => a.seconds - b.seconds);
       if (b[b.length - 1].seconds !== Infinity) b.push({ title: "Older", seconds: Infinity });
       return b;
     }

@@ -101,6 +101,7 @@ class JellyGroupToggleEditor extends HTMLElement {
       ev.stopPropagation();
       // ha-form can omit cleared optional fields from its complete value.
       const value = ev.detail?.value || {};
+      form.data = { ...value };
       onChange(Object.fromEntries(schema.map(field => [field.name,value[field.name]])));
     });
     return form;
@@ -121,19 +122,22 @@ class JellyGroupToggleEditor extends HTMLElement {
         { name: "entity", selector: { entity: { domain: DOMAINS } } },
         { name: "name", selector: { text: {} } },
         { name: "icon", selector: { icon: {} } },
+        { name: "card_units", selector: { number: { mode:"box", min:3, step:1 } } },
         { name: "dense", selector: { boolean: {} } },
       ],
       {
         entity: str(this._config.entity), name: str(this._config.name),
+        card_units: this._config.card_units ?? 3,
         icon: str(this._config.icon), dense: !!this._config.dense,
       },
       {
         entity: "Group Entity", name: "Display Name (optional — default: live group name)",
+        card_units: "Height in grid units",
         icon: "Icon (optional)", dense: "Dense rows (for short tiles)",
       },
       (v) => {
         const prevEntity = this._config.entity;
-        for (const k of ["entity", "name", "icon", "dense"]) {
+        for (const k of ["entity", "name", "icon", "dense", "card_units"]) {
           if (!(k in v)) continue;
           if (v[k] === "" || v[k] == null || (k === "dense" && !v[k])) delete this._config[k];
           else this._config[k] = v[k];

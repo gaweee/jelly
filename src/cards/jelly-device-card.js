@@ -83,13 +83,7 @@ if (!customElements.get("jelly-device-card")) customElements.define(
           });
 
           // Only add parameter field if selected entity is a script
-          if (isScript) {
-            schema.push({
-              name: `shortcut_${i}_parameter`,
-              selector: { text: {} }
-            });
-            labels[`shortcut_${i}_parameter`] = `Shortcut ${i} - Parameters (JSON: {"key": "value"} or {"speed": 75})`;
-          }
+          if (isScript) schema.push({ scriptInputs: i });
 
           labels[entityKey] = `Shortcut ${i} - Entity`;
           labels[`shortcut_${i}_name`] = `Shortcut ${i} - Name`;

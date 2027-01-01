@@ -178,10 +178,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
               { name: `shortcut_${i}_icon`, selector: { icon: {} } },
             );
 
-            if (isScript) {
-              schema.push({ name: `shortcut_${i}_parameter`, selector: { text: {} } });
-              labels[`shortcut_${i}_parameter`] = `Shortcut ${i} - Parameters (JSON)`;
-            }
+            if (isScript) schema.push({ scriptInputs: i });
 
             labels[entityKey] = `Shortcut ${i} - Entity`;
             labels[`shortcut_${i}_name`] = `Shortcut ${i} - Name`;
@@ -189,7 +186,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
           }
         }
 
-        const visible = new Set(schema.map((s) => s.name));
+        const visible = new Set(schema.filter(s => s.name).map((s) => s.name));
         visible.add("card_units"); // Appended by the shared editor.
 
         // Config → form data (adds virtual fields)
@@ -508,20 +505,27 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
 
     // ─── Value Helpers ──────────────────────────────────────────
 
+    _nativePercent() {
+      return this.config.script == null && /^(light|fan)\./.test(this.config.entity);
+    }
+
     _getMin() {
       if (!this._standalonePair() && this.config.min != null) return Number(this.config.min);
+      if (this._nativePercent()) return 0;
       const entity = this.stateObj();
       return entity?.attributes?.min_temp ?? entity?.attributes?.min ?? JellyKnobCard.DEFAULT_MIN;
     }
 
     _getMax() {
       if (!this._standalonePair() && this.config.max != null) return Number(this.config.max);
+      if (this._nativePercent()) return 100;
       const entity = this.stateObj();
       return entity?.attributes?.max_temp ?? entity?.attributes?.max ?? JellyKnobCard.DEFAULT_MAX;
     }
 
     _getStep() {
       if (this.config.step != null) return Number(this.config.step);
+      if (this._nativePercent()) return 1;
       const entity = this.stateObj();
       return entity?.attributes?.target_temp_step ?? entity?.attributes?.step ?? JellyKnobCard.DEFAULT_STEP;
     }
@@ -530,18 +534,30 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       const entity = this.stateObj();
       if (!entity) return this._getMin();
 
+      if (this._nativePercent()) {
+        if (entity.state !== "on") return this._getMin();
+        const { brightness, percentage } = entity.attributes;
+        const value = this.config.entity.startsWith("light.")
+          ? (Number.isFinite(brightness) ? Math.round(brightness * 100 / 255) : null)
+          : percentage;
+        // On/off-only devices do not supply a level.
+        const percent = Number.isFinite(value) ? value : 100;
+        return Math.min(this._getMax(), Math.max(this._getMin(), percent));
+      }
+
       // Climate: temperature attribute
       if (entity.attributes.temperature != null) {
         return Number(entity.attributes.temperature);
       }
 
-      // Number / input_number / fan / light: state itself
+      // Numeric entities report the value in their state.
       const val = Number(entity.state);
       return isNaN(val) ? this._getMin() : val;
     }
 
     _getUnit() {
       if (this.config.unit != null) return this.config.unit;
+      if (this._nativePercent()) return "%";
       const entity = this.stateObj();
       return entity?.attributes?.unit_of_measurement || "";
     }
@@ -683,6 +699,14 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       }
 
       // Otherwise use domain-specific services
+      if (this._nativePercent()) {
+        if (!Number.isFinite(val) || val < 0 || val > 100) return;
+        val = Math.round(val);
+        if (val === 0) {
+          this.callService(domain, "turn_off", { entity_id: this.config.entity });
+          return;
+        }
+      }
       if (domain === "climate") {
         this.callService("climate", "set_temperature", {
           entity_id: this.config.entity,
