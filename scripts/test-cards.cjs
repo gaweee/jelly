@@ -5,7 +5,7 @@ const tags=require('../dist/cards/index.json');
 const path=require('node:path');
 // Deliberately cover each schema with typed inputs and distinct linked entities.
 const edits={
-  'jelly-activity-card':{entities:['light.fixture'],max_hours:12,persist:true},
+  'jelly-activity-card':{entities:['light.fixture'],max_hours:12,areas:["office"]},
   'jelly-agenda-card':{entity:'calendar.fixture',weeks:'5',show_location:true},
   'jelly-camera-card':{entity:'camera.fixture',name:'Example',refresh_interval:'30'},
   'jelly-clock-card':{time_format:'12',time_zone:'UTC',subtitle:'Example',invert:true},

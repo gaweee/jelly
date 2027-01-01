@@ -15,7 +15,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 
 | Picker name | Standalone filename | Visual setup |
 |---|---|---|
-| Activity | jelly-activity-card.js | Monitor chosen entities or domains. Local browser history is optional. |
+| Activity | jelly-activity-card.js | Show recorded and live changes for selected areas, domains and individual entities. |
 | Agenda | jelly-agenda-card.js | Select a calendar, number of weeks, event list and location visibility. |
 | Camera | jelly-camera-card.js | Select a camera and still-image refresh interval. |
 | Clock | jelly-clock-card.js | Choose time format, time zone, optional subtitle or text entity. |
@@ -44,3 +44,12 @@ See [installation, upgrades and testing](INSTALL.md) and [third-party notices](T
 ## Script shortcuts
 
 In Device or Knob, select a script as a shortcut. Scroll to the matching **Shortcut inputs** section. Home Assistant supplies the script’s published controls, such as an entity picker or a number slider. For an extra variable, enter its name, choose Text, Number, Switch, List or Group, and press **Add input**. Set its value and save the card. Changing the shortcut to a different script clears its previous inputs. Existing saved parameters load automatically.
+
+
+## Activity
+
+Select **Areas** and **Tracked domains** to follow matching devices in those areas. Add individual entities to include them regardless of area or domain. With no area selected, a specific entity list takes precedence. With neither areas nor individual entities, the selected domains apply everywhere.
+
+Activity requests Home Assistant history (48 hours and 200 entries by default), then displays it alongside live updates. Only entities covered by Recorder have historical data. A missing history result can also mean no data in the chosen time window. The card never changes Recorder. It no longer writes browser history. Old browser entries are ignored. The editor labels its examples **Sample events** and never requests history or subscribes to changes.
+
+Power changes take priority over simultaneous level adjustments. Meaningful adjustments such as brightness changes while on are automatic. Cosmetic changes are ignored. Enter a time group size, choose its unit and optionally name it. Clear a group's size to remove it. Timestamps use the Home Assistant profile's date order, clock and time zone.
