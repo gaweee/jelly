@@ -147,3 +147,9 @@ Choose a power sensor (W, kW or MW) and a generation sensor that resets at local
 Bars show hourly mean power in the Home Assistant time zone. Only a positive current-hour measurement during live production can be highlighted. A zero reading after sunset shows Night when the sun entity is available. An unavailable inverter shows the last valid power separately, using cached data or up to a day of recorded history. History gaps remain empty.
 
 The optional yesterday comparison reads the daily sensor at the same local time, refreshed every five minutes. Missing history or a skipped daylight-saving time leaves the comparison unavailable. The visual editor preview skips Recorder queries.
+
+### Toggle controls
+
+Choose a light, switch, fan or input boolean. Tap the full tile or press Enter or Space while it has focus. Compact mode limits activation to the switch. The full tile accepts an uploaded image, a media selection or an existing image URL. If the image cannot load, the selected icon or entity icon remains visible. Switching to compact mode keeps the artwork settings for later.
+
+The switch previews the requested state while awaiting confirmation. Repeat taps are ignored until Home Assistant reports the change, rejects the request, loses contact or the four-second wait expires. After failure or timeout the card shows the latest reported state. It never retries automatically.

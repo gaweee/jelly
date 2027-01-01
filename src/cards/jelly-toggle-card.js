@@ -3,6 +3,8 @@ import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 import { computeStatus, domainIcon } from "../utils/status-utils.js";
 
+const imageId = image => typeof image === "string" ? image : image?.media_content_id;
+
 /**
  * Toggle Card - 1x1 compact toggle with optional image, name, and status
  * Supports any toggle-type entity (switch, light, fan, input_boolean)
@@ -23,42 +25,33 @@ class JellyToggleCard extends JellyCardBase {
      * @returns {Object} Schema and labels for ha-form
      */
     static get editorSchema() {
-      return {
+      return (config={}) => ({
         schema: [
-          {
-            name: "entity",
-            selector: {
-              entity: {
-                domain: ["switch", "light", "fan", "input_boolean"]
-              }
-            }
-          },
-          {
-            name: "name",
-            selector: { text: {} }
-          },
-          { name:"compact", selector:{boolean:{}} },
-          {
-            name: "image",
-            selector: {
-              text: {
-                type: "url"
-              }
-            }
-          },
-          {
-            name: "icon",
-            selector: { icon: {} }
-          }
+          {name:"entity",selector:{entity:{domain:this.cardDomains}}},
+          {name:"name",selector:{text:{}}},
+          {name:"compact",selector:{boolean:{}}},
+          ...(config.compact ? [] : [
+            {name:"image",selector:{media:{accept:["image/*"],image_upload:true,hide_content_type:true}}},
+            {name:"icon",selector:{icon:{}}}
+          ])
         ],
         labels: {
-          entity: "Toggle Entity",
-          name: "Display Name (optional)",
-          compact: "Compact row (name and switch only)",
-          image: "Image Path (e.g., /local/device.png - upload via Media)",
-          icon: "Icon (optional, used when no image set)"
+          entity:"Entity",name:"Display name (optional)",compact:"Compact row",
+          image:"Image (optional)",icon:"Icon or image fallback"
+        },
+        toForm: cfg=>({...cfg,image:typeof cfg.image==="string"?{media_content_id:cfg.image}:cfg.image}),
+        fromForm: (cfg,data)=>{
+          const next={...cfg};
+          for (const key of ["entity","name","compact","card_units","icon","image"]) {
+            // Preserve hidden artwork when editing a compact row.
+            if (cfg.compact && (key==="image" || key==="icon")) continue;
+            const value=key==="image" ? imageId(data.image) : data[key];
+            if (value==null || value==="") delete next[key];
+            else next[key]=value;
+          }
+          return next;
         }
-      };
+      });
     }
 
     static async getConfigElement() {
@@ -86,7 +79,16 @@ class JellyToggleCard extends JellyCardBase {
       this.$switch.onclick = () => {
         if (this.compact) this._handleToggle();
       };
+      this.$content.onkeydown = event => {
+        if (this.compact || !["Enter"," "].includes(event.key)) return;
+        event.preventDefault();
+        if (!event.repeat) this._handleToggle();
+      };
+      this.$content.onclick = event => {
+        if (!this.compact && event.detail===0) this._handleToggle();
+      };
       this._unbind = this.bindInteractions(this.$content, {
+        doubleTime:0,
         onTap: () => { if (!this.compact) this._handleToggle(); }
       });
     }
@@ -111,65 +113,91 @@ class JellyToggleCard extends JellyCardBase {
       const state = entity?.state;
       const name = this.config.name || entity?.attributes?.friendly_name || this.config.entity || "Choose an entity";
       const known = (state === "on" || state === "off") && this.hass.connected !== false;
+      if (this.command && (!known || this.command.id!==this.config.entity ||
+          state===this.command.target || this.isEditorPreview())) this._clearCommand();
+      const displayed = this.command?.target ?? state;
       const problem = this.hass.connected === false ? "Disconnected" :
         !entity ? "Entity missing" : state === "unavailable" ? "Unavailable" : "Unknown";
       this.$card.toggleAttribute("data-compact",this.compact);
-      this.$card.setAttribute("data-state",known ? state : "unknown");
+      this.$card.setAttribute("data-state",known ? displayed : "unknown");
       this.$title.textContent = name;
       this.$title.title = name;
-      this.$status.textContent = known ? computeStatus(entity) : problem;
-      this.$switch.setAttribute("aria-label",name);
+      this.$status.textContent = this.command ? "Updating…" : known ? computeStatus(entity) : problem;
+      const active = this.compact ? this.$switch : this.$content;
+      const inactive = this.compact ? this.$content : this.$switch;
+      inactive.setAttribute("role","presentation");
+      for (const attr of ["aria-checked","aria-label","aria-disabled","aria-busy"]) inactive.removeAttribute(attr);
+      active.setAttribute("role","switch");
+      active.setAttribute("aria-label",name);
+      active.setAttribute("aria-checked",String(displayed==="on"));
+      active.setAttribute("aria-busy",String(!!this.command));
+      active.setAttribute("aria-disabled",String(!known || this.isEditorPreview() || !!this.command));
+      this.$content.tabIndex = !this.compact && known && !this.isEditorPreview() ? 0 : -1;
+      this.$switch.setAttribute("aria-hidden",String(!this.compact));
       this.$switch.disabled = !this.compact || !known || this.isEditorPreview();
       this.$switch.hidden = !known;
-      this.$switch.setAttribute("aria-checked",String(state === "on"));
       this.$switch.tabIndex = this.compact ? 0 : -1;
-      if (this.compact || !entity) return;
+      const icon = this.config.icon || entity?.attributes?.icon || domainIcon(this.config.entity || "");
+      this.$icon.setAttribute("icon",icon);
+      this.$image.alt=name;
+      const source = this.compact ? null : imageId(this.config.image);
+      if (source===this.source) return;
+      this.source=source;
+      this.$image.style.display="none";
+      this.$imagePlaceholder.style.display="flex";
+      const request=this.imageRequest={};
+      if (source) this._loadImage(source,request);
+    }
 
-      // Handle image (priority) or icon fallback
-      if (this.config.image) {
-        this.$image.src = this.config.image;
-        this.$image.alt = name;
-        this.$image.style.display = "block";
-        this.$imagePlaceholder.style.display = "none";
-      } else {
-        this.$image.style.display = "none";
-        this.$imagePlaceholder.style.display = "flex";
-
-        // Use custom icon, entity icon, or domain default
-        const icon = this.config.icon
-          || entity.attributes.icon
-          || domainIcon(entity.entity_id);
-        this.$icon.setAttribute("icon", icon);
+    async _loadImage(source,request) {
+      try {
+        const url=source.startsWith("media-source://")
+          ? (await this.hass.callWS({type:"media_source/resolve_media",media_content_id:source})).url
+          : source;
+        if (!url || request!==this.imageRequest) return;
+        const img=new Image();
+        img.referrerPolicy="no-referrer";
+        img.src=url;
+        await img.decode();
+        if (request!==this.imageRequest) return;
+        img.alt=this.$image.alt;
+        img.style.display="block";
+        this.$image.replaceWith(img);
+        this.$image=img;
+        this.$imagePlaceholder.style.display="none";
+      } catch {
+        // Keep the fallback icon visible when resolving or decoding fails.
       }
     }
 
-    /**
-     * Handles tap to toggle entity on/off
-     * Uses optimistic UI updates for immediate feedback
-     * @private
-     */
-    _handleToggle() {
-      const entity = this.stateObj();
-      if (!["on","off"].includes(entity?.state) || this.hass?.connected === false ||
-          this.isEditorPreview() || !this.isConnected) return;
+    _clearCommand() {
+      clearTimeout(this.command?.timer);
+      this.command=null;
+    }
 
-      const desiredState = entity.state === "off" ? "on" : "off";
-
-      this.optimisticToggle({
-        desiredState,
-        applyOptimistic: () => {
-          this.$card.setAttribute("data-state", desiredState);
-          this.$switch.setAttribute("aria-checked",String(desiredState === "on"));
-          this.$status.textContent = desiredState === "on" ? "On" : "Off";
-        },
-        rollback: () => this.render(),
-        confirm: (next) => {
-          return next?.state === desiredState;
-        }
-      });
+    async _handleToggle() {
+      const entity=this.stateObj();
+      if (this.command || !["on","off"].includes(entity?.state) || this.hass?.connected===false ||
+          this.isEditorPreview() || !this.isConnected || !this.hass?.callService) return;
+      const command=this.command={id:this.config.entity,target:entity.state==="off"?"on":"off"};
+      const rollback=()=>{
+        if (command!==this.command) return;
+        this._clearCommand();
+        this.render();
+      };
+      // A service acknowledgement does not confirm that the device changed.
+      command.timer=setTimeout(rollback,4000);
+      this.render();
+      try {
+        await this.callService("homeassistant","toggle",{entity_id:command.id});
+      } catch {
+        rollback();
+      }
     }
 
     disconnectedCallback() {
+      this._clearCommand();
+      this.source=this.imageRequest=undefined;
       this._unbind?.();
       super.disconnectedCallback();
     }
@@ -185,7 +213,7 @@ if (!customElements.get("jelly-generic-card")) {
     static get cardTag(){return "jelly-generic-card";}
     static minUnits=1;
     static get editorSchema(){
-      const {schema,labels}=super.editorSchema;
+      const {schema,labels}=super.editorSchema({compact:true});
       return {schema:schema.filter(f=>["entity","name"].includes(f.name)),labels};
     }
     get compact(){return true;}

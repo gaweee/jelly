@@ -134,3 +134,4 @@ button.toggle {border:none;padding:0;opacity:1}
 .card[data-compact] .toggle:focus-visible {outline:2px solid var(--jelly-text);outline-offset:3px}
 .card[data-compact] .toggle-knob {width:22px;height:22px}
 .card[data-compact][data-state="on"] .toggle-knob {transform:translateX(18px)}
+.card:not([data-compact]) .content:focus-visible {outline:2px solid var(--jelly-text);outline-offset:-4px;border-radius:inherit}

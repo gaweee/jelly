@@ -19,7 +19,7 @@ const edits={
   'jelly-sensor-graph':{entity:'sensor.fixture',entity2:'sensor.aux',range:'7d',label:'Indoor',label2:'Outdoor',summary:true},
   'jelly-sip-card':{name:'Example',entries:{name:'Phone',icon:'mdi:phone',url:'sip:example@example.invalid'}},
   'jelly-solar-card':{entity:'sensor.power',generation_entity:'sensor.energy',consumption_entity:'sensor.usage',compare_yesterday:true},
-  'jelly-toggle-card':{entity:'light.fixture',compact:true,icon:'mdi:lamp',name:'Example'},
+  'jelly-toggle-card':{entity:'light.fixture',compact:false,icon:'mdi:lamp',name:'Example'},
   'jelly-tv-card':{entity:'media_player.fixture',name:'Example'},
   'jelly-vacuum-card':{entity:'vacuum.fixture',battery_entity:'sensor.battery',name:'Example'},
   'jelly-weather-card':{entity:'weather.fixture',days:'7',show_precip:false}
