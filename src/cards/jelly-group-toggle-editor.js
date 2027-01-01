@@ -77,7 +77,7 @@ class JellyGroupToggleEditor extends HTMLElement {
 
   _discovered() {
     const ids = this._hass?.states?.[this._config.entity]?.attributes?.entity_id;
-    return Array.isArray(ids) ? ids.filter((i) => typeof i === "string") : [];
+    return Array.isArray(ids) ? [...new Set(ids.filter(i => typeof i === "string" && i))] : [];
   }
 
   _excluded() {
@@ -133,7 +133,7 @@ class JellyGroupToggleEditor extends HTMLElement {
       {
         entity: "Group Entity", name: "Display Name (optional — default: live group name)",
         card_units: "Height in grid units",
-        icon: "Icon (optional)", dense: "Dense rows (for short tiles)",
+        icon: "Icon (optional)", dense: "Always use dense rows (otherwise automatic)",
       },
       (v) => {
         const prevEntity = this._config.entity;
@@ -150,7 +150,7 @@ class JellyGroupToggleEditor extends HTMLElement {
     const explicit = this._explicit();
     const hdr = document.createElement("div");
     hdr.className = "gt-header";
-    hdr.textContent = "Rows";
+    hdr.textContent = explicit.length ? "Manual rows" : "Rows";
     wrap.appendChild(hdr);
 
     if (explicit.length) {
@@ -159,7 +159,7 @@ class JellyGroupToggleEditor extends HTMLElement {
       const members = this._discovered();
       if (members.length) {
         this._note(wrap, "Rows follow the group's members in Home Assistant. Names default to each entity's live name.");
-        hdr.textContent = "Rows (" + members.length + ")";
+        hdr.textContent = "Automatic group members (" + members.length + ")";
         members.forEach((id) => wrap.appendChild(this._memberRow(id)));
       } else {
         this._note(wrap, this._config.entity && this._hass
@@ -239,6 +239,8 @@ class JellyGroupToggleEditor extends HTMLElement {
   }
 
   _renderExplicit(wrap, rows) {
+    const ids = rows.map(r => typeof r === "string" ? r : r?.entity).filter(Boolean);
+    if (new Set(ids).size !== ids.length) this._note(wrap, "Duplicate rows are shown once on the card. The first label and icon are used.");
     this._note(wrap, this._config.entity
       ? "Rows change what is shown. The master still controls the group minus exclusions. Clear the group to control only these rows."
       : "The master controls these rows except those you exclude.");
@@ -248,7 +250,7 @@ class JellyGroupToggleEditor extends HTMLElement {
       row.className = "gt-row";
       row.appendChild(this._form(
         [
-          { name: "entity", selector: { entity: { domain: ROW_DOMAINS } } },
+          { name: "entity", selector: { entity: { domain: ROW_DOMAINS, exclude_entities: ids.filter(id => id !== obj.entity) } } },
           { name: "name", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
           { name: "exclude", selector: { boolean: {} } },
@@ -259,12 +261,24 @@ class JellyGroupToggleEditor extends HTMLElement {
           const list = [...this._explicit()];
           const cur = typeof list[idx] === "string" ? { entity: list[idx] } : { ...(list[idx] || {}) };
           const oldId = cur.entity;
+          if (v.entity && v.entity !== oldId && list.some((r,i) =>
+              i !== idx && (typeof r === "string" ? r : r?.entity) === v.entity)) {
+            this._render();
+            const warning = document.createElement("div");
+            warning.setAttribute("role","alert");
+            warning.textContent = "Already listed. Choose another entity.";
+            this.querySelectorAll(".gt-row")[idx].prepend(warning);
+            return;
+          }
           for (const k of ["entity", "name", "icon"]) {
             if (!(k in v)) continue;
             v[k] ? (cur[k] = v[k]) : (k === "entity" ? (cur.entity = "") : delete cur[k]);
           }
           if ("entity" in v && oldId && oldId !== cur.entity && this._excluded().has(oldId)) {
-            this._setExcluded(oldId, false);
+            // A legacy duplicate still represents the excluded device.
+            if (!list.some((row,i) => i !== idx && (row?.entity ?? row) === oldId)) {
+              this._setExcluded(oldId, false);
+            }
             if (cur.entity) this._setExcluded(cur.entity, true);
           }
           if ("exclude" in v && cur.entity) this._setExcluded(cur.entity, !!v.exclude);

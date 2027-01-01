@@ -69,12 +69,58 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
       this.$status = this.qs(".status");
       this.$memberList = this.qs(".member-list");
       this.$treeTrunk = this.qs(".tree-trunk");
+      this.$master = this.qs(".master-toggle");
+      this._resize?.disconnect();
+      this._resize = new ResizeObserver(() => {
+        this._fitRows();
+        this._updateTrunkHeight();
+      });
+      this._resize.observe(this.$card);
 
       this.bindInteractions(this.qs(".header"), {
         doubleTime: 400,
         directTapSelector: ".master-toggle",
         onDoubleTap: () => this._handleMasterToggle()
       });
+    }
+
+    _fitRows() {
+      const count = this._memberIds?.length || 0;
+      // Keep existing manual choices. Only unconfigured cards adapt to height.
+      const dense = this.config.dense ?? (this.$card.clientHeight < 86 + count * 54);
+      this.$card.dataset.dense = String(!!dense);
+    }
+
+    _notice(message) {
+      if (!this.isConnected) return;
+      const note = this.qs(".group-notice");
+      note.textContent = message;
+      note.hidden = false;
+      clearTimeout(this._noticeTimer);
+      this._noticeTimer = setTimeout(() => { note.hidden = true; }, 3200);
+    }
+
+    // Keep the dashboard's existing timeout feedback when present.
+    _dropPending(pending,rollback) {
+      super._dropPending(pending,rollback);
+      if (rollback && !this.qs(".motion-note") && this.qs(".group-notice").hidden) {
+        this._notice("Change not confirmed");
+      }
+    }
+
+    callService(...args) {
+      const config = this.config;
+      const failed = () => {
+        if (config !== this.config || !this.isConnected) return;
+        this.render();
+        this._notice("Command failed");
+      };
+      try {
+        const result = super.callService(...args);
+        return result?.catch ? result.catch(failed) : result;
+      } catch {
+        queueMicrotask(failed);
+      }
     }
 
     /**
@@ -85,7 +131,10 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
 
       const group = this.config.entity ? this.stateObj() : null;
       const hasRows = this._hasExplicitRows();
+      this.$card.removeAttribute("data-mixed");
+      this.$master.hidden = false;
       if (!group && !hasRows) {
+        this.$master.hidden = true;
         this._renderMembers([]);
         this.$title.textContent = this.config.name || "Group";
         this.$status.textContent = this.config.entity ? "Group missing" : "Choose a group or add rows";
@@ -94,7 +143,7 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
       }
 
       const masterIds = this._masterIds(group);
-      this.$card.setAttribute("data-dense", this.config.dense ? "true" : "false");
+
 
       const isOn = this._usesGroupToggle(group)
         ? group.state === "on"
@@ -129,13 +178,20 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
         const state = this.stateObj(id)?.state;
         return !state || state === "unknown" || state === "unavailable";
       }).length;
+      const empty = !masterIds.length && !this._usesGroupToggle(group);
       if (this.config.entity && (!group || ["unavailable", "unknown"].includes(group.state))) {
         this.$status.textContent = !group ? "Group missing" : group.state === "unknown" ? "Awaiting state" : "Group unavailable";
         this.$card.dataset.state = "unavailable";
+      } else if (empty) {
+        this.$status.textContent = "Individual switches only";
       } else if (missing) {
         this.$status.textContent = onCount + " on · " + missing + " unavailable";
         if (missing === masterIds.length) this.$card.dataset.state = "unavailable";
       }
+      this.$master.hidden = empty || this.$card.dataset.state === "unavailable";
+      const mixed = onCount > 0 && onCount < masterIds.length - missing;
+      this.$card.toggleAttribute("data-mixed", mixed && !this.$master.hidden);
+      this.$master.title = this.$status.textContent;
       // Render member rows
       this._renderMembers(memberIds);
     }
@@ -169,6 +225,7 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
         });
       }
 
+      this._fitRows();
       // Update each row's state
       memberIds.forEach((entityId) => {
         this._updateMemberRow(entityId);
@@ -189,9 +246,7 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
         return;
       }
       const lastRow = rows[rows.length - 1];
-      const listRect = this.$memberList.getBoundingClientRect();
-      const rowRect = lastRow.getBoundingClientRect();
-      const endY = (rowRect.top + rowRect.height / 2) - listRect.top;
+      const endY = lastRow.offsetTop + lastRow.offsetHeight / 2;
       this.$treeTrunk.style.height = `${endY}px`;
     }
 
@@ -237,7 +292,13 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
       if (!row) return;
 
       const entity = this.stateObj(entityId);
-      if (!entity || ["unknown", "unavailable"].includes(entity.state)) {
+      const excluded = this._excluded().has(entityId);
+      row.toggleAttribute("data-excluded",excluded);
+      row.title = excluded ? "Excluded from master switch" : "";
+      const unavailable = !entity || ["unknown", "unavailable"].includes(entity.state);
+      row.querySelector(".member-toggle").hidden = unavailable;
+      row.setAttribute("aria-disabled",String(unavailable));
+      if (unavailable) {
         row.setAttribute("data-state", "unavailable");
         row.querySelector(".member-name").textContent = this._rowMeta(entityId).name || entity?.attributes?.friendly_name || entityId;
         row.querySelector(".member-status").textContent = !entity ? "Entity missing" : entity.state === "unknown" ? "Awaiting state" : "Unavailable";
@@ -283,7 +344,7 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
     }
 
     _rowIds() {
-      return this._rows().map((r) => r.entity);
+      return [...new Set(this._rows().map((r) => r.entity))];
     }
 
     /**
@@ -304,7 +365,7 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
      */
     _groupMembers(group) {
       const ids = group?.attributes?.entity_id;
-      return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+      return Array.isArray(ids) ? [...new Set(ids.filter(id => typeof id === "string" && id))] : [];
     }
 
     _excluded() {
@@ -405,6 +466,9 @@ if (!customElements.get("jelly-group-toggle-card")) customElements.define(
     }
 
     disconnectedCallback() {
+      this._resize?.disconnect();
+      clearTimeout(this._noticeTimer);
+      if (this.$card) this.qs(".group-notice").hidden = true;
       this._memberCleanups?.forEach((fn) => fn());
       this._memberCleanups = [];
       this._memberIds = [];

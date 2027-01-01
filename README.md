@@ -93,3 +93,9 @@ Positions are **percent closed**. Open is 0%, Half is 50%, and Closed is 100%. S
 The slat button alternates between horizontal daylight (50% rotation, within two points) and opaque (0%). It requires a stationary, lowered blind and valid position and tilt readings. Disable tilt in the visual editor if your motor uses different endpoints. Choose Automatic, Curtains, Roller blinds or Venetian blinds for the icon.
 
 If any selected layer is unavailable, combined movement is disabled. On layered cards, **Stop all** targets moving motors on this card that are reachable and support stopping, even if another layer is unavailable. Status depends on the cover integration reporting motion. The card also offers Stop for up to 30 seconds after a movement request while waiting for feedback.
+
+## Group Toggle
+
+Choose a group to list its members automatically. Adding manual rows changes which switches appear. With a group selected, the master still controls the group, including members you hide. Clear the group to control only the listed rows.
+
+Select **Exclude from master toggle** to keep a row independent. A dash on the master means some known members are on and others are off. Unavailable rows have no switch. If every member is excluded, only the individual switches remain. Duplicate rows count once, using the first label. Row spacing adapts to height unless you set a density preference.

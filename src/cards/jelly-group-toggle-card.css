@@ -317,3 +317,20 @@ ha-card {
 .card[data-dense="true"] .member-status {
   line-height: 12px;
 }
+
+/* The switch still uses its existing any-on action when the rows disagree. */
+.card[data-mixed] .header .toggle-knob {transform:translateX(9px)}
+.card[data-mixed] .toggle-knob::after {
+  content:"";position:absolute;inset:10px 5px;border-radius:2px;background:var(--jelly-surface)
+}
+.card[data-mixed] .header .toggle {background:color-mix(in srgb,var(--jelly-on) 65%,var(--jelly-off))}
+.member-row[data-state="unavailable"] {opacity:.65;pointer-events:none}
+.member-row[data-excluded] .member-status::after {content:" · Independent"}
+.member-row[data-excluded]::before {background:none;border-top:2px dotted var(--jelly-text-2)}
+.group-notice {
+  position:absolute;z-index:12;bottom:6px;left:50%;transform:translateX(-50%);
+  white-space:nowrap;padding:5px 10px;border-radius:8px;background:var(--jelly-surface-2);
+  color:var(--jelly-text);font-size:12px;pointer-events:none
+}
+.card [hidden] {display:none}
+ha-card:has(.group-notice:not([hidden])) .motion-note {display:none}
