@@ -69,7 +69,26 @@ function humanizeCondition(condition) {
     : "Unknown";
 }
 
-const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const numeric = v => {
+  const n = typeof v==="number" || (typeof v==="string" && /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v.trim())) ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+function percent(value) {
+  const n=numeric(value);
+  return n!=null && n>=0 && n<=100 ? n : null;
+}
+
+// Date-only forecasts already name a local calendar day. Convert only instants.
+function localDay(value, formatter) {
+  if (typeof value!=="string") return null;
+  const match=/^(\d{4}-\d{2}-\d{2})(?:T|$)/.exec(value);
+  if (!match) return null;
+  const date=new Date(value);
+  const midnight=new Date(match[1]);
+  if (!Number.isFinite(+date) || !Number.isFinite(+midnight) || midnight.toISOString().slice(0,10)!==match[1]) return null;
+  return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? formatter.format(date) : match[1];
+}
+
 const CANDLE_HEIGHT = 60; // SVG viewport height for candle area
 const CANDLE_WIDTH = 24;  // SVG viewport width per candle
 
@@ -77,7 +96,7 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
   "jelly-weather-card",
   class JellyWeatherCard extends JellyCardBase {
 
-    static minUnits = 4;
+    static minUnits = 2;
 
     /** @returns {string} Card HTML tag name */
     static get cardTag() {
@@ -93,45 +112,31 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
      * Returns schema for card editor.
      */
     static get editorSchema() {
-      return {
-        schema: [
-          { name: "name", selector: { text: {} } },
-          {
-            name: "entity", required: true,
-            selector: {
-              entity: { domain: ["weather"] }
-            }
-          },
-          {
-            name: "days",
-            selector: {
-              select: {
-                options: [
-                  { value: "3", label: "3 days" },
-                  { value: "5", label: "5 days" },
-                  { value: "7", label: "7 days" }
-                ],
-                mode: "dropdown"
-              }
-            }
-          },
-          {
-            name: "show_forecast",
-            selector: { boolean: {} }
-          },
-          {
-            name: "show_precip",
-            selector: { boolean: {} }
-          }
+      return (config={}) => ({
+        schema:[
+          {name:"entity",required:true,selector:{entity:{domain:["weather"]}}},
+          {name:"name",selector:{text:{}}},
+          {name:"show_humidity",selector:{boolean:{}}},
+          {name:"show_feels_like",selector:{boolean:{}}},
+          {name:"show_forecast",selector:{boolean:{}}},
+          ...(config.show_forecast===false ? [] : [
+            {name:"days",selector:{select:{mode:"dropdown",options:["3","5","7"].map(value=>({value,label:value+" days"}))}}},
+            {name:"show_precip",selector:{boolean:{}}}
+          ])
         ],
-        labels: {
-          name: "Location label (optional)",
-          entity: "Weather Entity",
-          days: "Forecast Days",
-          show_forecast: "Show Forecast Strip",
-          show_precip: "Show Precipitation %"
-        }
-      };
+        labels:{entity:"Weather entity",name:"Location label (optional)",days:"Forecast length",
+          show_forecast:"Show daily forecast",show_precip:"Show precipitation probability",
+          show_humidity:"Show humidity",show_feels_like:"Show feels-like temperature"},
+        toForm:cfg=>({days:"5",show_forecast:true,show_precip:true,...cfg})
+      });
+    }
+
+    _getCardUnits() {
+      return Math.max(this.config?.show_forecast===false ? 2 : 4,super._getCardUnits());
+    }
+
+    getLayoutOptions() {
+      return {...super.getLayoutOptions(),grid_min_rows:this.config?.show_forecast===false ? 2 : 4};
     }
 
     static async getConfigElement() {
@@ -153,6 +158,7 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
       await this._ensureAssets();
       this._applyCardDimensions();
       this._syncForecast();
+      this._updateAvailability();
       this.render();
     }
 
@@ -165,11 +171,18 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
       this.$hilo = this.qs(".hilo");
       this.$forecast = this.qs(".forecast");
 
+      clearInterval(this._midnight);
+      if (this.isConnected) this._midnight=setInterval(()=>{
+        if (this._calendar && this._calendar.format(Date.now())!==this._today) this.render();
+      },60000);
       this._syncForecast();
     }
 
     _stopForecast() {
       const current = this._forecastSubscription;
+      clearTimeout(this._retry);
+      this._retry=null;
+      this._delay=30000;
       this._forecastSubscription = null;
       this._forecastData = null;
       if (current) current.ready.then(stop => stop?.()).catch(() => {});
@@ -179,7 +192,7 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
       const entity = this.config?.entity;
       const connection = this.hass?.connection;
       if (!this.isConnected || !this.$card || !connection?.subscribeMessage ||
-          !this.stateObj() || !entity?.startsWith("weather.") ||
+          this.hass.connected===false || !this.stateObj() || !entity?.startsWith("weather.") ||
           this.config.show_forecast === false || this.isEditorPreview()) {
         this._stopForecast();
         return;
@@ -188,18 +201,31 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
       if (current?.entity === entity && current.connection === connection) return;
       this._stopForecast();
       const sub = this._forecastSubscription = { entity, connection };
+      this._subscribe(sub);
+    }
+
+    _subscribe(sub) {
+      const {entity,connection}=sub;
       // Deduplicate while HA is establishing the subscription. A late result
       // from a removed card must never replace a new entity's forecast.
       sub.ready = Promise.resolve().then(() => {
         if (sub !== this._forecastSubscription) return;
         return connection.subscribeMessage(msg => {
           if (sub !== this._forecastSubscription) return;
-          this._forecastData = msg?.forecast ?? null;
+          this._delay=30000;
+          this._forecastData = Array.isArray(msg?.forecast) ? msg.forecast : null;
           this.render();
         }, { type: "weather/subscribe_forecast", forecast_type: "daily", entity_id: entity });
       }).catch(() => {
         // Older HA versions expose the forecast as an attribute instead.
-        if (sub === this._forecastSubscription) this._forecastData = null;
+        if (sub !== this._forecastSubscription) return;
+        this._forecastData=null;
+        if (this.stateObj()?.attributes?.forecast?.length) return;
+        this._retry=setTimeout(()=>{
+          if (sub===this._forecastSubscription && this.isConnected) this._subscribe(sub);
+        },this._delay);
+        this._delay=Math.min(this._delay*2,300000);
+        this.render();
       });
     }
 
@@ -211,169 +237,132 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
 
     get hass() { return super.hass; }
 
-    // ── Render ─────────────────────────────────────────────────
+    _preferences() {
+      const {locale={},config={},language}=this.hass;
+      const lang=locale.language || language || undefined;
+      const zone=config.time_zone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const key=[lang,zone,locale.number_format].join("|");
+      if (key===this._formatKey) return;
+      this._formatKey=key;
+      this._calendar=new Intl.DateTimeFormat("sv-SE",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit"});
+      this._weekday=new Intl.DateTimeFormat(lang,{weekday:"short",timeZone:"UTC"});
+      this._todayLabel=new Intl.RelativeTimeFormat(lang,{numeric:"auto"}).format(0,"day");
+      const profile={comma_decimal:"en-US",decimal_comma:"de-DE",space_comma:"fr-FR",none:"en-US"};
+      const numberLang=profile[locale.number_format] || (locale.number_format==="system" ? undefined : lang);
+      this._number=new Intl.NumberFormat(numberLang,{maximumFractionDigits:0,useGrouping:false});
+      this._percent=new Intl.NumberFormat(numberLang,{style:"percent",maximumFractionDigits:0});
+    }
+
+    _temperature(value) {
+      const n=numeric(value);
+      if (n==null) return null;
+      if (this._source==="°F" && this._unit==="°C") return (n-32)*5/9;
+      if (this._source==="°C" && this._unit==="°F") return n*9/5+32;
+      return n;
+    }
 
     render() {
       if (!this.config || !this.$card) return;
-
-      const entity = this.stateObj();
-      if (!entity || !this.config.entity?.startsWith("weather.") || ["unknown", "unavailable"].includes(entity.state)) {
-        this.$title.textContent = this.config.entity ? "Weather unavailable" : "Select a weather entity";
-        this.$status.textContent = this.config.name || this.config.entity || "";
-        this.$value.style.display = this.$hilo.style.display = "none";
+      const entity=this.stateObj();
+      const compact=this.config.show_forecast===false;
+      this.$card.toggleAttribute("data-compact",compact);
+      const extra=this.qs(".extra"), note=this.qs(".note");
+      extra.textContent=note.textContent="";
+      const attrs=entity?.attributes || {};
+      this.$status.textContent=this.config.name || attrs.friendly_name?.replace(/^weather\.\s*/i,"").replace(/\bforecast\b\s*/i,"").trim() || "";
+      if (!entity || !this.config.entity?.startsWith("weather.") || ["unknown","unavailable"].includes(entity.state)) {
+        this.$title.textContent=!this.config.entity ? "Select a weather entity" :
+          entity?.state==="unknown" ? "Waiting for weather" : "Weather unavailable";
+        this.$value.textContent=this.$hilo.textContent="";
         this.$icon.replaceChildren();
-        this._currentIconKey = null;
-        this.$forecast.innerHTML = "";
+        this._currentIconKey=null;
+        this.$forecast.replaceChildren();
+        this._stripKey=null;
         return;
       }
-
-      const condition = entity.state;
-      const attrs = entity.attributes || {};
-      const currentTemp = attrs.temperature;
-      const unit = attrs.temperature_unit || this.hass.config?.unit_system?.temperature || "°";
-
-      // ── Title & location
-      this.$title.textContent = humanizeCondition(condition);
-      const friendlyName = attrs.friendly_name || "";
-      // Strip "weather." prefix if friendly_name not set
-      this.$status.textContent = this.config.name || (friendlyName
-        ? friendlyName.replace(/^weather\.\s*/i, "").replace(/\bforecast\b\s*/i, "").trim()
-        : "Home");
-
-      // ── Current icon (inline SVG for animation)
-      this._loadMainIcon(condition);
-
-      // ── Current temperature
-      if (currentTemp != null) {
-        this.$value.textContent = `${Math.round(currentTemp)}${unit}`;
-        this.$value.style.display = "";
-      } else {
-        this.$value.style.display = "none";
-      }
-
-      // ── Today hi/lo from first forecast item
-      const forecast = this._getForecast(attrs);
-      const today = forecast[0];
-      if (today) {
-        const hi = this._getHigh(today);
-        const lo = this._getLow(today);
-        const parts = [];
-        if (lo != null) parts.push(`L: ${Math.round(lo)}°`);
-        if (hi != null) parts.push(`H: ${Math.round(hi)}°`);
-        this.$hilo.textContent = parts.join("  ");
-        this.$hilo.style.display = "";
-      } else {
-        this.$hilo.style.display = "none";
-      }
-
-      // ── Forecast strip
-      const showForecast = this.config.show_forecast !== false;
-      if (showForecast && forecast.length > 0) {
-        this._renderForecast(forecast, unit);
-      } else {
-        this.$forecast.innerHTML = "";
-      }
+      this._preferences();
+      this._today=this._calendar.format(Date.now());
+      const preferred=this.hass.config?.unit_system?.temperature;
+      this._source=attrs.temperature_unit || preferred || "°";
+      this._unit=["°C","°F"].includes(this._source) && ["°C","°F"].includes(preferred) ? preferred : this._source;
+      this.$title.textContent=this.hass.formatEntityState?.(entity) || humanizeCondition(entity.state);
+      this.$title.title=this.$title.textContent;
+      this._loadMainIcon(entity.state);
+      const temp=this._temperature(attrs.temperature);
+      this.$value.textContent=temp==null ? "—" : this._number.format(temp)+this._unit;
+      const details=[];
+      const feels=this._temperature(attrs.apparent_temperature), humidity=percent(attrs.humidity);
+      const label=(key,fallback)=>this.hass.localize?.("component.weather.entity_component._.state_attributes."+key+".name") || fallback;
+      if (this.config.show_feels_like && feels!=null)
+        details.push(label("apparent_temperature","Feels like")+" "+this._number.format(feels)+this._unit);
+      if (this.config.show_humidity && humidity!=null)
+        details.push(label("humidity","Humidity")+" "+this._percent.format(humidity/100));
+      extra.textContent=details.join(" · ");
+      const rows=compact ? [] : this._getForecast(attrs);
+      const today=rows.find(row=>row.day===this._today);
+      this.$hilo.textContent=today ? [today.high,today.low].map((v,i)=>v==null ? "" :
+        (i?"↓":"↑")+this._number.format(v)+"°").filter(Boolean).join("  ") : "";
+      if (!compact && !rows.length && !this.isEditorPreview()) note.textContent="Daily forecast unavailable";
+      const key=JSON.stringify([rows,this._formatKey,this._today,this.config.show_precip]);
+      if (this._stripKey===key) return;
+      this._stripKey=key;
+      this.$forecast.replaceChildren(...rows.map(row=>this._column(row,rows)));
     }
-
-    // ── Forecast data helpers ─────────────────────────────────
 
     _getForecast(attrs) {
-      // Prefer subscribed data, fallback to legacy attributes
-      const raw = this._forecastData ?? attrs.forecast ?? [];
-      const days = parseInt(this.config.days, 10) || 5;
-      return Array.isArray(raw) ? raw.filter(item => item && typeof item === "object").slice(0, Math.max(1, days)) : [];
-    }
-
-    _getHigh(item) {
-      return item.temperature ?? item.temperature_high ?? null;
-    }
-
-    _getLow(item) {
-      return item.templow ?? item.temperature_low ?? null;
-    }
-
-    _getPrecip(item) {
-      return item.precipitation_probability ?? item.precip_probability ?? null;
-    }
-
-    // ── Forecast rendering ────────────────────────────────────
-
-    _renderForecast(forecast, unit) {
-      const showPrecip = this.config.show_precip !== false;
-
-      // Collect all highs/lows for global scale
-      let globalMin = Infinity;
-      let globalMax = -Infinity;
-      for (const item of forecast) {
-        const hi = this._getHigh(item);
-        const lo = this._getLow(item);
-        if (hi != null && hi > globalMax) globalMax = hi;
-        if (lo != null && lo < globalMin) globalMin = lo;
-        if (hi != null && hi < globalMin) globalMin = hi;
-        if (lo != null && lo > globalMax) globalMax = lo;
+      const raw=this._forecastData ?? attrs.forecast;
+      if (!Array.isArray(raw)) return [];
+      const days=new Map();
+      for (const item of raw) {
+        const day=localDay(item?.datetime,this._calendar);
+        if (!day || day<this._today || days.has(day)) continue;
+        const high=this._temperature(item.temperature ?? item.temperature_high);
+        const low=this._temperature(item.templow ?? item.temperature_low);
+        const inverted=high!=null && low!=null && high<low;
+        days.set(day,{day,condition:item.condition,high:inverted?null:high,low:inverted?null:low,
+          precip:percent(item.precipitation_probability ?? item.precip_probability)});
       }
-      // Add a little padding
-      const range = globalMax - globalMin || 1;
-      const PAD = 4;
-
-      let html = "";
-      for (const item of forecast) {
-        const dt = item.datetime ? new Date(item.datetime) : null;
-        const dayLabel = dt ? DAY_NAMES[dt.getDay()] : "—";
-        const condition = item.condition || "";
-        const hi = this._getHigh(item);
-        const lo = this._getLow(item);
-        const precip = this._getPrecip(item);
-
-        // Candle positions (y axis: 0=top, CANDLE_HEIGHT=bottom)
-        // Map temp to y: higher temp → closer to top
-        const hiY = hi != null
-          ? PAD + (1 - (hi - globalMin) / range) * (CANDLE_HEIGHT - 2 * PAD)
-          : CANDLE_HEIGHT / 2;
-        const loY = lo != null
-          ? PAD + (1 - (lo - globalMin) / range) * (CANDLE_HEIGHT - 2 * PAD)
-          : CANDLE_HEIGHT / 2;
-
-        // Wick: thin line full range
-        // Body: thicker rect from hi to lo with rounding
-        const bodyH = Math.max(loY - hiY, 4);
-        const bodyW = 8;
-        const wickX = CANDLE_WIDTH / 2;
-        const bodyX = (CANDLE_WIDTH - bodyW) / 2;
-
-        const candleSVG = `<svg class="forecast-candle-svg" viewBox="0 0 ${CANDLE_WIDTH} ${CANDLE_HEIGHT}" preserveAspectRatio="none">
-          <line class="candle-wick" x1="${wickX}" y1="${hiY}" x2="${wickX}" y2="${loY}" />
-          <rect class="candle-body" x="${bodyX}" y="${hiY}" width="${bodyW}" height="${bodyH}" />
-        </svg>`;
-
-        // Temperature labels
-        let tempLabels = "";
-        if (hi != null || lo != null) {
-          tempLabels = `<div class="forecast-temp-labels">`;
-          if (hi != null) tempLabels += `<span class="forecast-high">${Math.round(hi)}°</span>`;
-          if (lo != null) tempLabels += `<span class="forecast-low">${Math.round(lo)}°</span>`;
-          tempLabels += `</div>`;
-        }
-
-        // Precip
-        let precipHTML = "";
-        if (showPrecip && precip != null) {
-          precipHTML = `<div class="forecast-precip">${Math.round(precip)}%</div>`;
-        }
-
-        html += `
-          <div class="forecast-day">
-            <div class="forecast-day-label">${dayLabel}</div>
-            <img class="forecast-day-icon" src="${getWeatherIconUri(condition)}" alt="${humanizeCondition(condition).replace(/&/g, "&amp;").replace(/"/g, "&quot;")}" />
-            <div class="forecast-candle-wrap">${candleSVG}</div>
-            ${tempLabels}
-            ${precipHTML}
-          </div>`;
-      }
-
-      this.$forecast.innerHTML = html;
+      const count=Number(this.config.days);
+      return [...days.values()].sort((a,b)=>a.day.localeCompare(b.day)).slice(0,[3,5,7].includes(count)?count:5);
     }
 
+    _column(row,rows) {
+      const {day,condition,high,low,precip}=row;
+      const col=document.createElement("div");
+      col.className="forecast-day";
+      const today=day===this._today;
+      col.toggleAttribute("data-today",today);
+      col.innerHTML=`<div class="forecast-day-label"></div><img class="forecast-day-icon">
+        <div class="forecast-candle-wrap"></div>
+        <div class="forecast-temp-labels"><span class="forecast-high"></span><span class="forecast-low"></span></div>`;
+      const dayLabel=col.querySelector(".forecast-day-label");
+      dayLabel.textContent=today ? this._todayLabel : this._weekday.format(new Date(day));
+      dayLabel.title=dayLabel.textContent;
+      const icon=col.querySelector("img");
+      icon.alt=humanizeCondition(condition);
+      if (Object.hasOwn(JELLY_WEATHER_ICONS,condition) || Object.hasOwn(ICON_ALIAS,condition)) icon.src=getWeatherIconUri(condition);
+      else icon.style.visibility="hidden";
+      if (high!=null && low!=null) {
+        const values=rows.flatMap(r=>[r.high,r.low]).filter(Number.isFinite);
+        const max=Math.max(...values), min=Math.min(...values);
+        const y=n=>max===min ? CANDLE_HEIGHT/2 : 4+(max-n)/(max-min)*(CANDLE_HEIGHT-8);
+        const top=y(high), bottom=y(low);
+        col.querySelector(".forecast-candle-wrap").innerHTML=`
+          <svg class="forecast-candle-svg" viewBox="0 0 ${CANDLE_WIDTH} ${CANDLE_HEIGHT}" preserveAspectRatio="none" aria-hidden="true">
+            <rect class="candle-body" x="8" y="${top}" width="8" height="${Math.max(4,bottom-top)}"/>
+          </svg>`;
+      }
+      const degrees=v=>v==null ? "—" : this._number.format(v)+"°";
+      col.querySelector(".forecast-high").textContent=degrees(high);
+      col.querySelector(".forecast-low").textContent=degrees(low);
+      if (this.config.show_precip!==false) {
+        const rain=document.createElement("div");
+        rain.className="forecast-precip";
+        rain.textContent=precip==null ? "—" : this._percent.format(precip/100);
+        col.append(rain);
+      }
+      return col;
+    }
 
     /**
      * Fetch SVG text and inject it inline into the main icon container
@@ -389,6 +378,7 @@ if (!customElements.get("jelly-weather-card")) customElements.define(
     // ── Cleanup ───────────────────────────────────────────────
 
     disconnectedCallback() {
+      clearInterval(this._midnight);
       this._stopForecast();
       super.disconnectedCallback();
     }

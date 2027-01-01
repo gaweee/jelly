@@ -178,3 +178,33 @@
   font-weight: var(--w-medium);
   font-variant-numeric: tabular-nums;
 }
+.card {box-sizing:border-box;gap:6px;padding:14px 16px;justify-content:center}
+.header {gap:8px}
+.icon {width:62px;height:62px}
+.icon:empty,.extra:empty,.note:empty {display:none}
+.info {grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px}
+.title {font-size:18px;line-height:22px;font-weight:500}
+.value {font-size:clamp(28px,9cqw,40px);line-height:1.08;font-weight:600;letter-spacing:-.03em}
+.extra,.note {font-size:13px;color:var(--jelly-text-2);text-align:center}
+.hilo {white-space:nowrap}
+.forecast-day-label {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.forecast-day[data-today] .forecast-day-label {color:var(--jelly-on);opacity:1;font-weight:600}
+.candle-body {fill:var(--jelly-on,#cba6f7)}
+@container (max-width:400px) {
+  .card {padding:10px;gap:5px}
+  .header {gap:4px}
+  .icon {width:48px;height:48px}
+  .title {font-size:16px}
+  .forecast {gap:2px}
+  .forecast-day-label {font-size:10px;letter-spacing:0}
+  .forecast-temp-labels {gap:2px;font-size:10px}
+  .extra,.status,.hilo {font-size:12px}
+}
+@container (max-width:355px) {
+  .forecast-temp-labels {flex-direction:column;align-items:center;gap:0}
+  .forecast-day-icon {width:23px;height:23px}
+  .icon {width:36px;height:36px}
+  .extra,.hilo,.status {font-size:11px}
+  .value {font-size:25px}
+  .title {font-size:14px}
+}

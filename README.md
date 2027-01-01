@@ -165,3 +165,11 @@ Series, episode, app and channel information depend on the integration. Paused a
 Choose a vacuum, then optionally select a battery sensor and upload a device image. Existing image URLs still work. The card falls back to the entity picture and then the vacuum icon. A dash indicates a missing or invalid battery percentage. A reported zero remains 0%.
 
 Docked shows Charging only with an explicit charging flag. The error state can show a text description from the entity. A failed command adds a temporary notice alongside the latest status. It clears after five seconds or when the vacuum state changes. The card uses the existing vacuum commands. Hardware validation is pending.
+
+### Weather
+
+Choose a weather entity and optionally override the location. Daily forecasts default to five days. Switch off the forecast for a compact current-conditions card. Humidity and feels-like temperature are optional and appear only when the entity reports them.
+
+The daily strip uses Home Assistant’s time zone and display language for calendar labels. The header shows high and low only for the current local date. Arrows identify the high and low. Missing temperatures and probabilities appear as dashes. A range bar needs both temperatures. Celsius and Fahrenheit readings follow the configured temperature system.
+
+The card subscribes to daily forecasts when available and accepts older forecast attributes. It retries failed subscriptions without a fallback after 30 seconds, increasing to five minutes between attempts. Editor previews skip subscriptions.
