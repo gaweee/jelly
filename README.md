@@ -159,3 +159,9 @@ The switch previews the requested state while awaiting confirmation. Repeat taps
 Select a media player and optionally set a display name and a device image. The card is read-only. It uses the player's artwork first, then the device image. With neither, the text fills the card. The device image can be uploaded or chosen from Home Assistant media.
 
 Series, episode, app and channel information depend on the integration. Paused and buffering players show the reported position. During playback the card estimates progress from the player's timestamp. If the estimate would reach the end without confirmation, the card labels the last reported position. Streams without a usable duration or position have no timeline.
+
+### Vacuum
+
+Choose a vacuum, then optionally select a battery sensor and upload a device image. Existing image URLs still work. The card falls back to the entity picture and then the vacuum icon. A dash indicates a missing or invalid battery percentage. A reported zero remains 0%.
+
+Docked shows Charging only with an explicit charging flag. The error state can show a text description from the entity. A failed command adds a temporary notice alongside the latest status. It clears after five seconds or when the vacuum state changes. The card uses the existing vacuum commands. Hardware validation is pending.

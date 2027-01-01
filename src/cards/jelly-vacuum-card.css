@@ -4,7 +4,7 @@
 .badge { flex:none; width:36px; height:36px; border-radius:50%; justify-content:center; background:var(--jelly-surface-2); }
 .badge ha-icon { --mdc-icon-size:20px; }
 .battery { margin-left:auto; color:var(--jelly-text-2); gap:3px; white-space:nowrap; font-size:12px; }
-.battery ha-icon { --mdc-icon-size:16px; color:var(--ctp-green,#a6e3a1); }
+.battery ha-icon { --mdc-icon-size:16px; color:var(--jelly-on,#cba6f7); }
 .body { flex:1; min-height:0; display:grid; grid-template-rows:minmax(0,1fr); grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; }
 button { font:inherit; color:var(--jelly-text); background:var(--jelly-surface-2); border:0; border-radius:12px; justify-content:center; cursor:pointer; }
 button:focus-visible { outline:2px solid var(--jelly-on); outline-offset:-2px; }
@@ -18,3 +18,20 @@ button:disabled { cursor:default; }
 .run { background:var(--jelly-on); color:var(--jelly-surface); }
 .actions button:disabled { opacity:.45; }
 [hidden] { display:none; }
+.info { min-width:0; flex:1; }
+.title,.status { width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.status[data-alert] { color:var(--ctp-yellow,#f9e2af); }
+.battery[data-missing] ha-icon { color:var(--jelly-text-2); }
+@container (max-width:320px) {
+  .card { padding-inline:10px; }
+  .header,.body { gap:6px; }
+  .badge { display:none; }
+  .title { font-size:14px; }
+  .status { font-size:12px; }
+  .body { grid-template-columns:minmax(0,1fr) minmax(100px,1fr); }
+}
+@container (max-height:160px) {
+  .card { padding-block:6px; gap:4px; }
+  .actions { gap:4px; }
+  .actions button { min-height:36px; }
+}
