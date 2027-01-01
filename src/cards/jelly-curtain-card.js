@@ -111,7 +111,6 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       const initial = this._rows[Number(config.default_layer)] || this._rows[0];
       this._selection = new Set(initial ? [initial.entity] : []);
       this._motion = new Map();
-      this._drag = null;
       this._dirty = true;
       await this._ensureAssets();
       this.render();
@@ -125,13 +124,12 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
 
     afterLoad() {
       this._dirty = true;
-      for (const key of ["card","title","status","layers","presets","height","slat","sliders"]) {
+      for (const key of ["card","title","status","layers","presets","slat"]) {
         this["$"+key] = this.qs("."+key);
       }
       this.$icon = this.qs(".cover-icon");
       this.$stop = this.qs(".stop-all");
       this.$stop.onclick = () => this._stop();
-      this.$position = this.qs(".position-slider");
       this.$slat.onclick = () => {
         const target=this._slatTarget();
         if (target!==null) this._move(target,true);
@@ -149,24 +147,6 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       });
       // The absolutely positioned SVG spans the padding as well as the content.
       this._rimObserver.observe(this.$rim.ownerSVGElement);
-
-      {
-        const input=this.$position;
-        input.oninput = () => {
-          this._drag = input;
-          this._showValue(input);
-        };
-        input.onpointercancel = input.onblur = () => {
-          this._drag = null;
-          this.render();
-        };
-        input.onchange = () => {
-          const value = input.valueAsNumber;
-          this._drag = null;
-          this._move(value);
-          this.render();
-        };
-      }
     }
 
     disconnectedCallback() {
@@ -370,7 +350,6 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         else b.dataset.all="true";
         b.onclick=()=>{
           this._selection=new Set(id ? [id] : this._rows.map(r=>r.entity));
-          this._drag=null;
           this.render();
         };
         this.$layers.append(b);
@@ -405,14 +384,6 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         this.$presets.append(button);
       }
       direction("close");
-    }
-
-    _showValue(input) {
-      input.dataset.mixed="false";
-      input.style.setProperty("--level",input.value+"%");
-      const text=input.value+"% closed";
-      input.setAttribute("aria-valuetext",text);
-      this.$status.textContent=text;
     }
 
     render() {
@@ -469,9 +440,6 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       this._setRim((values[0]??0)/2,(values[values.length-1]??0)/2,
         this._rows.length>1 && values.some(v=>v!=null));
       for (const fill of this.shadowRoot.querySelectorAll(".fill")) fill.style.width=(closed??0)/2+"%";
-      this.$height.hidden=!sample && !this._groups(50).size;
-      this.$position.disabled=this.$height.hidden;
-      this.$sliders.hidden=this.$height.hidden;
       const description=closed===100?"Closed":closed===0?"Open":closed+"% closed";
       const missing=selected.filter(id=>!this._available(this._state(id)));
       const missingRow=this._rows.find(row=>row.entity===missing[0]);
@@ -482,14 +450,6 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
         moving?"Moving":values.includes(null)?"Position unknown":closed==null?values.map(v=>v+"%").join(" / ")+" closed":
         showTilt && closed===0?"Lower to tilt":
         description+(showTilt ? target===null?" · Tilt unavailable":target===0?" · Daylight":tilt===0?" · Opaque":"" : "");
-      const input=this.$position, value=closed;
-      if (this._drag===input) this._showValue(input);
-      else {
-        input.dataset.mixed=String(!Number.isFinite(value));
-        input.value=Number.isFinite(value)?value:50;
-        input.style.setProperty("--level",input.value+"%");
-        input.setAttribute("aria-valuetext",Number.isFinite(value)?value+"%":"No common position");
-      }
       for (const b of this.$presets.querySelectorAll(".preset")) {
         const target=Number(b.dataset.closed);
         b.disabled=!sample && !this._groups(target).size;

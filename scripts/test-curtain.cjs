@@ -64,40 +64,19 @@ const path = require("node:path");
       await card.setConfig(curtain[mode]);
       report();
     }, [mode, preview]);
-    const slide = async (selector, value, ids, preview = false) => {
-      const slider = control(selector);
-      assert.equal(await slider.getAttribute("type"), "range");
-      if (!preview) assert.ok(await slider.isEnabled(), selector + " is disabled");
-      await slider.evaluate((input, value) => {
-        for (const level of [value - 1, value]) {
-          input.value = String(level);
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-      }, value);
-      await expectCalls();
-      await slider.dispatchEvent("change");
-      if (preview) await expectCalls();
-      else if (selector === ".position-slider") {
-        await expectCalls("set_cover_position", ids, { position: 100 - value });
-      } else {
-        await expectCalls("set_cover_tilt_position", ids, { tilt_position: value });
-      }
-    };
 
     assert.ok(await card.evaluate(el => !!el.shadowRoot?.querySelector("ha-card")), "empty stub");
     await expectCalls();
     await configure("single", true);
     await control(".ctl-open").evaluate(button => button.click());
-    await slide(".position-slider", 30, day, true);
     await configure("single");
     await expectCalls();
     assert.deepEqual(await control(".preset:not([data-act])").evaluateAll(
       nodes => nodes.map(button => Number(button.dataset.closed))), [25, 60]);
-    await click('.preset[data-closed="25"]');
-    await expectCalls("set_cover_position", day, { position: 75 });
     await click('.preset[data-closed="60"]');
     await expectCalls("set_cover_position", day, { position: 40 });
-    await slide(".position-slider", 30, day);
+    await click('.preset[data-closed="25"]');
+    await expectCalls("set_cover_position", day, { position: 75 });
     await page.evaluate(() => curtain.report("opening"));
     await click(".ctl-open[data-active=true]");
     await expectCalls("stop_cover",day);
@@ -144,7 +123,6 @@ const path = require("node:path");
     await click(".layer-chip[data-all]");
     await click(".slat");
     await expectCalls("set_cover_tilt_position",both,{tilt_position:50});
-    await slide(".position-slider", 65, both);
     await click('.lbtn[data-act="open"]');
     await expectCalls("set_cover_position", both,{position:100});
     await page.evaluate(() => curtain.report("opening", "unavailable"));
@@ -167,7 +145,7 @@ const path = require("node:path");
       await card.setConfig({...stub,mode:"layered"});
       check(card.shadowRoot.querySelector(".status").textContent.includes("Sample"),"missing demo");
       card.shadowRoot.querySelector(".ctl-close").click();
-      check(card.shadowRoot.querySelector(".position-slider").value==="100","sample motion");
+      check(card.shadowRoot.querySelector(".status").textContent.includes("Closed"),"sample motion");
       await card.setConfig({entity:"cover.gate"});
       card.hass=hass;
       check(card.shadowRoot.querySelector(".ctl-close").disabled,"gate enabled");
@@ -209,6 +187,7 @@ const path = require("node:path");
         for (const state of ["open","closing"]) {
           report(state,state,config.slat_control ? 143 : 15);
           const root = card.shadowRoot, box = card.getBoundingClientRect();
+          if (root.querySelector('input[type="range"],[role="slider"],.sliders')) throw Error("Unexpected slider");
           const layer = root.querySelector(".layer-chip");
           if (height<=100 && layer) {
             const x = layer.getBoundingClientRect().left;

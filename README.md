@@ -71,9 +71,9 @@ The recording dot depends on the selected entity reporting recording. **Last upd
 
 Choose **Single cover** or **Multiple layers**. The card starts without a device. With no cover selected, the editor provides simulated controls. A preview never operates motors. Covers identified as gates, garage doors or doors are excluded. Check the identity of unclassified covers when assigning one.
 
-Give each layer a name, such as Day or Night, and choose the starting layer by name. Reordering follows the selected layer. Select **Both** or **All** to move the configured layers together. A striped slider indicates different reported positions. Percentages follow the order of the layer buttons.
+Give each layer a name, such as Day or Night, and choose the starting layer by name. Reordering follows the selected layer. Select **Both** or **All** to move the configured layers together. The animated bottom border shows reported closure. For two selected layers, each end represents one layer. Percentages follow the order of the layer buttons.
 
-Positions are **percent closed**. Open is 0%, Half is 50%, and Closed is 100%. Set up to three intermediate presets from 1 to 99. Dragging the position slider sends a command on release. The card translates closure into Home Assistant's percent open. The left and right play buttons start opening and closing independently of presets. Tap the active direction again to pause if the motor supports Stop.
+Positions are **percent closed**. Open is 0%, Half is 50%, and Closed is 100%. Set up to three intermediate presets from 1 to 99. The card translates closure into Home Assistant's percent open. The left and right play buttons start opening and closing independently of presets. Tap the active direction again to pause if the motor supports Stop.
 
 The slat button alternates between horizontal daylight (50% rotation, within two points) and opaque (0%). It requires a stationary, lowered blind and valid position and tilt readings. Disable tilt in the visual editor if your motor uses different endpoints. Choose Automatic, Curtains, Roller blinds or Venetian blinds for the icon.
 
