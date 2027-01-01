@@ -19,7 +19,7 @@ ha-card {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 12px;
   flex: 1;
   min-height: 0;
   box-sizing: border-box;
@@ -32,6 +32,7 @@ ha-card {
   flex-direction: column;
   align-items: center;
   width: 100%;
+  justify-content: center;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -53,9 +54,9 @@ ha-card {
 .time.hidden { display: none; }
 
 .date {
-  font-size: 36px;
+  font-size: clamp(24px, 13cqw, 40px);
   line-height: 40px;
-  font-weight: 100;
+  font-weight: 300;
   color: var(--accent-color);
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -113,64 +114,44 @@ ha-card {
    56 → 120 → 184 → 248 → 312 …
    ─────────────────────────────────────────── */
 
-/* SM: ≤ 183 px (rows 1–2) — compact inline layout */
-@container clock (max-height: 183px) {
-  .content {
-    padding: 12px 16px;
-    align-items: flex-start;
-  }
 
-  .content-wrap {
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0 10px;
-  }
-
-  .time {
-    font-weight: var(--w-semibold);
-    padding-right: 10px;
-    border-right: 1px solid var(--card-text-muted);
-  }
-
-  .date {
-    font-size: 18px;
-    line-height: 24px;
-    font-weight: var(--w-medium);
-    letter-spacing: 0;
-  }
-
-  .day {
-    font-size: 18px;
-    line-height: 24px;
-    margin-top: 0;
-    letter-spacing: 0;
-  }
-
-  .subtitle {
-    flex-basis: 100%;
-    margin-top: 4px;
-    text-align: left;
-  }
+.time,.day,.date {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.subtitle {overflow-wrap:anywhere}
+@container clock (min-height:248px) {
+  .subtitle {-webkit-line-clamp:4;line-clamp:4}
 }
-
-/* XS: ≤ 119 px (row 1) — hide subtitle entirely */
-@container clock (max-height: 119px) {
-  .subtitle { display: none; }
+@container clock (max-height:183px) {
+  .content {padding:6px 12px}
+  .content-wrap {display:grid;grid-template-columns:auto auto;justify-content:center;align-content:center;column-gap:12px;row-gap:2px}
+  .date {grid-column:1;grid-row:1;font-size:clamp(19px,8cqw,28px);line-height:32px;font-weight:500}
+  .time {grid-column:2;grid-row:1;font-size:15px;line-height:20px}
+  .day,.subtitle {grid-column:1/-1;text-align:center}
+  .day {font-size:12px;line-height:16px;margin:0}
+  .subtitle {margin-top:4px}
+  .content-wrap:has(.time.hidden) {grid-template-columns:auto}
 }
-
-/* LG: ≥ 248 px (row 4+) — relax subtitle clamp */
-@container clock (min-height: 120px) {
-  .subtitle {
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-  }
+@container clock (max-height:95px) {
+  .subtitle {display:none}
+  .content {padding:2px 8px}
+  .content-wrap {column-gap:8px;row-gap:0}
+  .date {font-size:clamp(16px,6cqw,21px);line-height:24px}
+  .time {font-size:14px}
+  .day {font-size:11px;line-height:15px}
 }
-
-/* LG: ≥ 248 px (row 4+) — relax subtitle clamp */
-@container clock (min-height: 248px) {
-  .subtitle {
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
-  }
+@container clock (max-height:95px) and (min-width:350px) {
+  .content-wrap {display:flex;flex-direction:row;gap:14px}
+  .date {order:-1}
+  .day {font-size:13px}
+}
+@container clock (max-width:230px) {
+  .content {padding-inline:5px}
+  .time {font-size:13px}
+  .content-wrap {column-gap:6px}
+  .date {font-size:clamp(15px,8cqw,18px)}
+}
+@container clock (max-width:230px) and (max-height:183px) {
+  .content-wrap {grid-template-columns:minmax(0,1fr);justify-items:center}
+  .time {grid-column:1;grid-row:2;line-height:16px}
+  .date {line-height:21px}
+  .day {line-height:13px;font-size:10px}
 }

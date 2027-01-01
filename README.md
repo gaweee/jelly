@@ -18,7 +18,7 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Activity | jelly-activity-card.js | Show recorded and live changes for selected areas, domains and individual entities. |
 | Agenda | jelly-agenda-card.js | Select a calendar, number of weeks, event list and location visibility. |
 | Camera | jelly-camera-card.js | Choose a default camera and optional additional cameras. Switch on the card or in live view. |
-| Clock | jelly-clock-card.js | Choose time format, time zone, optional subtitle or text entity. |
+| Clock | jelly-clock-card.js | Date first, with optional time, time zone and a live or fixed subtitle. |
 | Curtain | jelly-curtain-card.js | Select a single cover or multiple layers. Set closure presets, move manually and toggle slats. |
 | Device | jelly-device-card.js | Select a toggle, image and up to four action shortcuts. |
 | Generic | jelly-generic-card.js | A simple toggle with an optional display name. |
@@ -45,6 +45,10 @@ See [installation, upgrades and testing](INSTALL.md) and [third-party notices](T
 
 In Device or Knob, select a script as a shortcut. Scroll to the matching **Shortcut inputs** section. Home Assistant supplies the script’s published controls, such as an entity picker or a number slider. For an extra variable, enter its name, choose Text, Number, Switch, List or Group, and press **Add input**. Set its value and save the card. Changing the shortcut to a different script clears its previous inputs. Existing saved parameters load automatically.
 
+
+## Clock
+
+The clock uses the home time zone and profile time format by default. Choose this device or a specific zone for a second clock. The short date uses the profile language and date order. Hide the time when the dashboard already has a clock. The subtitle uses a selected entity when available and falls back to your text. The smallest tiles omit the subtitle. The minute change fades gently unless reduced motion is enabled.
 
 ## Activity
 
