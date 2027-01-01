@@ -39,7 +39,6 @@ const assert=require("node:assert/strict");
     const cfg={entity:"sensor.demo_status",type:"custom:jelly-printer-card"};
     await c.setConfig(cfg);
     const update=mode=>{set(cfg.entity,mode);c.hass={...h}};
-    const button=c.qs(".command");
     set("sensor.demo_progress","62");set("sensor.demo_remaining","91");
     set("sensor.demo_current_stage","ironing");set("sensor.demo_alert","clear");
     set("binary_sensor.demo_spaghetti_detected","off");
@@ -47,23 +46,21 @@ const assert=require("node:assert/strict");
     update("printing");
     check(c.qs(".percent").textContent==="62%" && c.qs(".remaining").textContent==="1h 31m remaining","job");
     check(c.qs(".stage").textContent==="Ironing","stage");
-    check(button.hidden,"non-admin controls");
-    h.user.is_admin=true;
-    c.preview=true;update("printing");check(button.hidden,"editor controls");
-    c.preview=false;update("printing");check(!button.hidden && button.textContent==="Pause","pause");
-    h.user.is_admin=false;button.click();check(!calls.length,"stale admin");
-    h.user.is_admin=true;update("printing");button.click();button.click();await Promise.resolve();
-    update("paused");check(button.textContent==="Resume","resume");
-    button.click();await Promise.resolve();
-    check(calls.length===2 && calls.every(([domain,action,data],i)=>domain==="button" && action==="press" &&
-      data.entity_id===(i?"button.demo_resume":"button.demo_pause")),"unexpected command");
+    for (const admin of [false,true]) {
+      h.user.is_admin=admin;
+      for (const mode of ["running","printing","pause","paused"]) {
+        update(mode);
+        check(!c.qs("button,[role=button],.command,.toggle"),"printer must be read-only");
+        check(c.qs(".status").textContent===(mode.startsWith("paus")?"Paused":"Printing"),"print status");
+        for (const el of c.shadowRoot.querySelectorAll("*")) if (el.click) el.click();
+        check(!calls.length,"printer issued a command");
+      }
+    }
     set("binary_sensor.demo_spaghetti_detected","on");update("paused");
     check(c.qs(".alert").innerText.includes("spaghetti"),"fault not shown");
-    set("button.demo_pause","unknown","other");update("printing");check(button.hidden,"wrong printer");
-    set("button.demo_pause","unavailable");update("printing");check(button.hidden,"unavailable button");
     set("sensor.demo_progress","122");update("printing");check(c.qs("progress").hidden,"invalid progress");
     for(const mode of ["offline","idle","unknown","unavailable","failed"]){
-      update(mode);check(button.hidden && c.qs(".job").hidden && c.qs(".stage").hidden,"stale readings");
+      update(mode);check(c.qs(".job").hidden && c.qs(".stage").hidden,"stale readings");
     }
     delete states[cfg.entity];c.hass=h;
     check(c.qs(".status").textContent.includes("missing"),"printer missing");
@@ -80,6 +77,6 @@ const assert=require("node:assert/strict");
   await p.getByText("Remove image").click();
   assert.equal(await p.evaluate(()=>saved.image),undefined);
   assert.deepEqual(errors,[]);
-  console.log("Device read-only states, printer discovery, diagnostics, admin commands and image selection passed.");
+  console.log("Device read-only states, printer discovery, diagnostics, read-only admin view and image selection passed.");
  } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

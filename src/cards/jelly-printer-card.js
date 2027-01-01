@@ -38,13 +38,10 @@ class JellyPrinterCard extends JellyCardBase {
     const names={
       progress_entity:["progress","print_progress"], remaining_entity:["remaining","remaining_time","remaining_print_time"],
       alert_entity:["alert","print_error","error"], stage_entity:["current_stage","stage","print_stage"],
-      spaghetti_entity:["spaghetti_detected","spaghetti"], pause_entity:["pause_printing","pause_print","pause"],
-      resume_entity:["resume_printing","resume_print","resume"]
+      spaghetti_entity:["spaghetti_detected","spaghetti"]
     };
-    const action=["pause_entity","resume_entity"].includes(key);
-    if (action && !device) return;
-    const domains=action?["button"]:key==="spaghetti_entity"?["binary_sensor"]:key==="alert_entity"?["sensor","binary_sensor"]:["sensor"];
-    if (!action && this.config[key]) return this.config[key];
+    const domains=key==="spaghetti_entity"?["binary_sensor"]:key==="alert_entity"?["sensor","binary_sensor"]:["sensor"];
+    if (this.config[key]) return this.config[key];
     for (const suffix of names[key] || []) {
       for (const domain of domains) {
         const id=domain+"."+prefix+"_"+suffix;
@@ -52,7 +49,6 @@ class JellyPrinterCard extends JellyCardBase {
         if (!this.stateObj(id)) continue;
         if (device && entry?.device_id!==device) continue;
         if (!device && root?.config_entry_id && entry?.config_entry_id!==root.config_entry_id) continue;
-        if (action && root.config_entry_id && entry.config_entry_id!==root.config_entry_id) continue;
         return id;
       }
     }
@@ -61,32 +57,6 @@ class JellyPrinterCard extends JellyCardBase {
   _applyCardDimensions() {}
   getGridOptions() { return {columns:6,rows:4,min_columns:4,min_rows:3}; }
   getCardSize() { return 4; }
-
-  _command() {
-    const pause=this._binding("pause_entity"),resume=this._binding("resume_entity");
-    if (!this.isConnected || this.isEditorPreview() || this.hass?.connected!==true ||
-        this.hass.user?.is_admin!==true || !pause || !resume || pause===resume) return null;
-    const mode=this.stateObj()?.state?.toLowerCase();
-    const id=["running","printing"].includes(mode)?pause:["paused","pause"].includes(mode)?resume:null;
-    if (!id || !/^button\.[a-z0-9_]+$/.test(id) || this.stateObj(id)?.state==="unavailable" || !this.stateObj(id)) return null;
-    return {id,label:id===pause?"Pause":"Resume"};
-  }
-
-  async _press(expected) {
-    const command=this._command();
-    if (this._pending || command?.id!==expected || !command) return;
-    this._pending=true;
-    this.render();
-    try {
-      this._failed=null;
-      await this.hass.callService("button","press",{entity_id:command.id});
-    } catch {
-      this._failed=command.id;
-    } finally {
-      this._pending=false;
-      this.render();
-    }
-  }
 
   render() {
     if (!this.hass || !this._assetsLoaded) return;
@@ -136,17 +106,9 @@ class JellyPrinterCard extends JellyCardBase {
       if (!alert) messages.push("Alerts unavailable");
       else if (!clearStates.includes(alert.toLowerCase())) messages.push(["on","1"].includes(alert)?"Printer alert":alert);
     }
-    const button=this.qs(".command"),command=this._command();
-    button.hidden=!command;
-    button.disabled=!command || !!this._pending;
-    button.textContent=command?.label || "";
-    button.onclick=command?event=>{event.stopPropagation();this._press(command.id);}:null;
-    if (this._failed!==command?.id) this._failed=null;
-    if (command && this._failed) messages.push(command.label+" failed");
-
     this.qs(".alert").hidden=!messages.length;
     this.qs(".alert span").textContent=messages.join(" · ");
   }
 }
 if (!customElements.get("jelly-printer-card")) customElements.define("jelly-printer-card",JellyPrinterCard);
-registerCard("jelly-printer-card","Jelly Printer Card","Print status, progress, alerts and optional admin pause or resume.");
+registerCard("jelly-printer-card","Jelly Printer Card","Read-only print status, progress, stages and diagnostics.");

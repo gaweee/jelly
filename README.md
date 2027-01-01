@@ -47,7 +47,7 @@ Device is a status display. Existing power and shortcut settings have no effect.
 
 Printer uses a printer integration already connected to Home Assistant. Keep account and API credentials in that integration. Select its status sensor and choose a picture. Existing dashboard mappings are supported. Automatic discovery matches a shared entity prefix such as `sensor.example_status`, `sensor.example_progress`, `sensor.example_remaining`, `sensor.example_current_stage`, `sensor.example_alert` and `binary_sensor.example_spaghetti_detected`. The card displays reported stages and faults. It does not analyse camera images. Offline or missing status hides the current job.
 
-Only administrators see Pause while printing or Resume while paused, and only with matching `button.example_pause` and `button.example_resume` entities on the same registered printer. The card calls the integration's button service. Enforce permissions in the backend as well. Read-only integrations remain display-only.
+Printer is read-only for all users, including administrators. Paused is a reported status.
 
 ## Script shortcuts
 

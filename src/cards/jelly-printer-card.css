@@ -22,8 +22,6 @@ progress::-webkit-progress-value { background:var(--jelly-on); border-radius:4px
 .alert { color:var(--ctp-peach,#fab387); }
 [hidden] { display:none; }
 
-.command {margin-left:auto;background:var(--jelly-on);color:var(--jelly-surface);font:inherit;font-size:13px;padding:0 13px;min-height:36px;border:0;border-radius:18px;cursor:pointer}
-.command:disabled {opacity:.5}
 .alert {font-weight:500}
 .card .status {white-space:normal;opacity:1}
 .stage {color:var(--jelly-text-2);font-size:13px}
