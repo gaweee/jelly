@@ -139,11 +139,14 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       this._rimObserver?.disconnect();
       this._rimObserver = new ResizeObserver(([entry]) => {
         const { width, height } = entry.contentRect;
-        const r = Math.min(20.5, width / 2 - 1.5, height - 3);
+        // Inset the stroke by half its width so its outer edge follows the card.
+        const inset = parseFloat(getComputedStyle(this.$rim).strokeWidth) / 2;
+        const radius = parseFloat(getComputedStyle(this.$card).borderBottomLeftRadius);
+        const r = Math.min(radius, width / 2, height / 2) - inset;
         if (r <= 0) return;
-        const y = height - 1.5;
+        const y = height - inset;
         this.$rim.setAttribute("d",
-          `M1.5 ${y - r} a${r} ${r} 0 0 0 ${r} ${r} H${width - r - 1.5} a${r} ${r} 0 0 0 ${r} -${r}`);
+          `M${inset} ${y - r} a${r} ${r} 0 0 0 ${r} ${r} H${width - r - inset} a${r} ${r} 0 0 0 ${r} -${r}`);
       });
       // The absolutely positioned SVG spans the padding as well as the content.
       this._rimObserver.observe(this.$rim.ownerSVGElement);
@@ -438,8 +441,7 @@ if (!customElements.get("jelly-curtain-card")) customElements.define(
       this._manual("open");
       this._manual("close");
       this._setRim((values[0]??0)/2,(values[values.length-1]??0)/2,
-        this._rows.length>1 && values.some(v=>v!=null));
-      for (const fill of this.shadowRoot.querySelectorAll(".fill")) fill.style.width=(closed??0)/2+"%";
+        values.some(v=>v!=null));
       const description=closed===100?"Closed":closed===0?"Open":closed+"% closed";
       const missing=selected.filter(id=>!this._available(this._state(id)));
       const missingRow=this._rows.find(row=>row.entity===missing[0]);

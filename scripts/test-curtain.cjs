@@ -183,11 +183,17 @@ const path = require("node:path");
         card.style.width = width+"px";
         card.style.height = height+"px";
         await card.setConfig({...config,name:"Window shades",presets:[50]});
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         let layerX;
         for (const state of ["open","closing"]) {
           report(state,state,config.slat_control ? 143 : 15);
           const root = card.shadowRoot, box = card.getBoundingClientRect();
           if (root.querySelector('input[type="range"],[role="slider"],.sliders')) throw Error("Unexpected slider");
+          const rim = root.querySelector(".closure-rim path");
+          const start = rim.getPointAtLength(0), end = rim.getPointAtLength(rim.getTotalLength());
+          if (root.querySelector(".bar") || Math.abs(start.x-2)>.1 ||
+              Math.abs(end.x-width+2)>.1 || Math.abs(start.y-height+22)>.1 ||
+              Math.abs(end.y-height+22)>.1) throw Error("Inconsistent closure corners at "+width);
           const layer = root.querySelector(".layer-chip");
           if (height<=100 && layer) {
             const x = layer.getBoundingClientRect().left;
@@ -231,9 +237,9 @@ const path = require("node:path");
       const delays=slats.map(el=>getComputedStyle(el).transitionDelay);
       set(0,100,50);
       const angles=new Set();
-      const widths=await frames(()=>{
+      const singleFrames=await frames(()=>{
         angles.add(getComputedStyle(slats[0]).transform);
-        return getComputedStyle(q(".fill-l")).width;
+        return q(".closure-rim path").getAttribute("stroke-dasharray");
       },450);
       await card.setConfig({...layered,slat_control:false});
       report();
@@ -241,10 +247,10 @@ const path = require("node:path");
       set(80,20,0);
       const rim=()=>q(".closure-rim path").getAttribute("stroke-dasharray");
       const count=await frames(rim,1550);
-      return {delays,widths,angles:angles.size,count,end:rim()};
+      return {delays,singleFrames,angles:angles.size,count,end:rim()};
     });
     assert.deepEqual(motion.delays,["0s","0.025s","0.05s"]);
-    assert.ok(motion.widths>2 && motion.angles>2 && motion.count>2,JSON.stringify(motion));
+    assert.ok(motion.singleFrames>2 && motion.angles>2 && motion.count>2,JSON.stringify(motion));
     assert.equal(motion.end,"10 50 40 100");
     console.log("Position, slat and rim frames",motion);
     await page.emulateMedia({reducedMotion:"reduce"});
