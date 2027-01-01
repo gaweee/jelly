@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 
 /**
@@ -61,7 +62,7 @@ const STATE_LABELS = {
   auto: "auto", dry: "drying", fan_only: "fan mode",
 };
 
-const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
 // ─── Formatting helpers (pure) ──────────────────────
 
@@ -121,7 +122,7 @@ function diffAttrs(oldS, newS, domain) {
 
 // ─── Card ───────────────────────────────────────────
 
-customElements.define(
+if (!customElements.get("jelly-activity-card")) customElements.define(
   "jelly-activity-card",
   class JellyActivityCard extends JellyCardBase {
 
@@ -157,6 +158,8 @@ customElements.define(
               }
             }
           },
+          { name: "entities", selector: { entity: { multiple: true } } },
+          { name: "persist", selector: { boolean: {} } },
           { name: "max_items", selector: { number: { min: 0, max: 1000, step: 10, mode: "box" } } },
           { name: "max_hours", selector: { number: { min: 1, max: 168, step: 1, mode: "box" } } },
           {
@@ -177,7 +180,9 @@ customElements.define(
         ],
         labels: {
           name: "Card Title",
-          domains: "Tracked Domains",
+          domains: "Tracked domains",
+          entities: "Specific entities (overrides domains)",
+          persist: "Remember activity on this browser for this HA user",
           max_items: "Max Entries (0 = unlimited)",
           max_hours: "Max Age (hours)",
           refresh_interval: "Refresh Interval",
@@ -189,7 +194,8 @@ customElements.define(
       return {
         type: "custom:jelly-activity-card",
         domains: [...DEFAULT_DOMAINS],
-        max_items: 0,
+        max_items: 200,
+        persist: false,
         max_hours: 48,
         refresh_interval: "30",
       };
@@ -198,24 +204,52 @@ customElements.define(
     // ─── Lifecycle ──────────────────────────────────────
 
     async setConfig(config) {
-      this.config = { ...config };
-      this._domains = new Set(config.domains || DEFAULT_DOMAINS);
-      this._buckets = this._resolveBuckets(config.time_buckets);
-      const maxItems = Number(config.max_items) || 0;
+      this._stopRefresh();
+      this.config = { max_hours: 48, refresh_interval: "30", ...config };
+      const domains = this.config.domains;
+      this._domains = new Set(Array.isArray(domains) ? domains : DEFAULT_DOMAINS);
+      this._entities = new Set(Array.isArray(this.config.entities) ? this.config.entities : []);
+      const maxItems = Math.floor(Number(this.config.max_items));
       this._maxItems = maxItems > 0 ? maxItems : Infinity;
-      this._maxHoursMs = (Number(config.max_hours) || 48) * 3_600_000;
-      this._events = this._loadStorage();
-      this._startedAt = this._events.length ? null : Date.now();
+      this._maxHoursMs = Math.max(1, Number(this.config.max_hours) || 48) * 3_600_000;
+      this._buckets = this._resolveBuckets(this.config.time_buckets);
+      this._events = [];
+      this._startedAt = Date.now();
+      this._logKey = null;
       await this._ensureAssets();
       this._applyCardDimensions();
-      this._startRefresh(Number(config.refresh_interval) || 30);
-      this.render?.();
+      this._syncActivity();
+      this.render();
     }
 
     set hass(hass) {
-      const first = !this._hass;
+      this._hass = hass;
+      this._syncActivity();
       super.hass = hass;
-      if (first && hass) this._subscribe(hass);
+    }
+
+    get hass() { return super.hass; }
+
+    _syncActivity() {
+      if (!this.config || !this.$list) return;
+      const hass = this.hass;
+      const preview = !this.isConnected || this.isEditorPreview();
+      const user = hass?.user?.id;
+      const scope = this._entities.size ? [...this._entities] : [...this._domains];
+      const key = JSON.stringify([STORAGE_KEY, user, scope.sort(), preview]);
+      if (this._logKey !== key) {
+        this._logKey = key;
+        this._storageKey = !preview && user && this.config.persist !== false ? key : null;
+        this._events = this._storageKey ? this._loadStorage() : [];
+        this._startedAt = this._events.length ? null : Date.now();
+      }
+      if (preview || !hass?.connection?.subscribeEvents) {
+        this._unsubscribe();
+        this._stopRefresh();
+        return;
+      }
+      if (!this._refreshTimer) this._startRefresh(Number(this.config.refresh_interval));
+      this._subscribe(hass);
     }
 
     disconnectedCallback() {
@@ -227,32 +261,37 @@ customElements.define(
     afterLoad() {
       this.$title = this.qs(".title");
       this.$list = this.qs(".activity-list");
+      this._syncActivity();
     }
 
     // ─── WebSocket subscription ─────────────────────────
 
     _subscribe(hass) {
-      if (this._unsub) return;
-      try {
-        this._unsub = hass.connection.subscribeEvents(
-          e => this._handleEvent(e), "state_changed"
-        );
-      } catch (_) { /* connection not ready yet — hass setter will retry */ }
+      const connection = hass.connection;
+      if (this._subscription?.connection === connection) return;
+      this._unsubscribe();
+      const sub = this._subscription = { connection };
+      sub.ready = Promise.resolve().then(() => {
+        if (this._subscription !== sub) return;
+        return connection.subscribeEvents(event => {
+          if (this._subscription === sub) this._handleEvent(event);
+        }, "state_changed");
+      }).catch(() => {
+        if (this._subscription === sub) this._subscription = null;
+      });
     }
 
     _unsubscribe() {
-      if (this._unsub) {
-        // subscribeEvents returns a promise that resolves to an unsubscribe fn
-        Promise.resolve(this._unsub).then(fn => fn?.());
-        this._unsub = null;
-      }
+      const sub = this._subscription;
+      this._subscription = null;
+      if (sub) sub.ready.then(stop => stop?.()).catch(() => {});
     }
 
     _handleEvent(evt) {
-      const d = evt.data;
+      const d = evt?.data;
       if (!d?.entity_id) return;
       const domain = d.entity_id.split(".")[0];
-      if (!this._domains.has(domain)) return;
+      if (this._entities.size ? !this._entities.has(d.entity_id) : !this._domains.has(domain)) return;
 
       const newS = d.new_state;
       const oldS = d.old_state;
@@ -301,15 +340,16 @@ customElements.define(
 
     _loadStorage() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw = localStorage.getItem(this._storageKey);
         if (!raw) return [];
         const arr = JSON.parse(raw);
-        return Array.isArray(arr) ? arr : [];
+        return Array.isArray(arr) ? arr.filter(e => Number.isFinite(e?.ts) && e.msg && this.stateObj(e.entityId)) : [];
       } catch { return []; }
     }
 
     _saveStorage() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this._events)); } catch {}
+      if (!this._storageKey) return;
+      try { localStorage.setItem(this._storageKey, JSON.stringify(this._events)); } catch {}
     }
 
     _trim() {
@@ -338,7 +378,7 @@ customElements.define(
 
     _resolveBuckets(custom) {
       if (!Array.isArray(custom) || !custom.length) return DEFAULT_BUCKETS;
-      const b = custom.map(x => ({ title: x.title || "Other", seconds: x.seconds ?? Infinity }));
+      const b = custom.map(x => ({ title: x?.title || "Other", seconds: x?.seconds ?? Infinity }));
       if (b[b.length - 1].seconds !== Infinity) b.push({ title: "Older", seconds: Infinity });
       return b;
     }
@@ -346,7 +386,7 @@ customElements.define(
     // ─── Render ─────────────────────────────────────────
 
     render() {
-      if (!this.$title || !this.$list) return;
+      if (!this.$title || !this.$list || !this._events) return;
       this.$title.textContent = this.config?.name || this.config?.title || "Recent Activity";
 
       const now = Date.now();
@@ -375,8 +415,8 @@ customElements.define(
         }
 
         const m = ev.msg;
-        const iconDs = ev.iconState ? ` data-state="${ev.iconState}"` : "";
-        const ds = m.accent ? ` data-state="${m.accent}"` : "";
+        const iconDs = ev.iconState ? ` data-state="${esc(ev.iconState)}"` : "";
+        const ds = m.accent ? ` data-state="${esc(m.accent)}"` : "";
 
         // Build message HTML
         // - entity name: <strong> wrapped
@@ -395,7 +435,7 @@ customElements.define(
         html.push(
           `<div class="activity-row"${iconDs}>` +
             `<div class="timeline-rail"></div>` +
-            `<div class="activity-icon"><ha-icon icon="${ev.icon}"></ha-icon></div>` +
+            `<div class="activity-icon"><ha-icon icon="${esc(ev.icon)}"></ha-icon></div>` +
             `<div class="activity-body">` +
               `<span class="timestamp">${fmtTimestamp(new Date(ev.ts))} | ${fmtAgo(now - ev.ts)}</span>` +
               `<span class="message">${msgHtml}</span>` +
@@ -415,3 +455,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-activity-card", "Jelly Activity Card", "Scrollable timeline of recent smart home activity events");

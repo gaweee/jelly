@@ -1,91 +1,42 @@
-# Jelly — Custom Dashboard for Home Assistant
+# Jelly cards for Home Assistant
 
-A collection of handcrafted custom cards for Home Assistant, built with clean HTML/CSS/JS separation, shadow DOM isolation, and the Catppuccin color palette.
+Install the full collection or one card. Every card includes its own visual editor, styles, icons and font. Use your existing Home Assistant entities. You can build a dashboard without writing YAML or installing a separate integration for Jelly.
 
-## Features
+## Start with one card
 
-- **Theme-first design** — all styling uses `--jelly-*` CSS tokens mapped from HA theme variables; works out of the box with Catppuccin Mocha
-- **Minimal JS** — HTML templates and CSS live in separate files, loaded by convention
-- **Shadow DOM** — every card is fully encapsulated; no style leaks
-- **Shared base class** (`JellyCardBase`) — asset loading, gestures (tap/double-tap/hold/swipe), optimistic toggle, card dimensions
-- **Shared editor** (`JellyCardEditor`) — schema-driven config UI via `<ha-form>`
+1. Copy a built file such as `dist/cards/jelly-curtain-card.js` to `/config/www/jelly/` on Home Assistant. For the collection, use `dist/jelly.js` instead.
+2. In dashboard resources, add `/local/jelly/jelly-curtain-card.js` or `/local/jelly/jelly.js` as a **JavaScript module**. Refresh your browser.
+3. Edit your dashboard, select **Add card**, and search for **Jelly Curtain**. Choose your cover, set the display name, and save. For two curtains, add a layer for each cover and select their roles.
+4. Open the card's visual editor again to adjust any of these choices.
 
-## Cards
+A standalone module needs no other Jelly file. Pick one distribution per card to avoid carrying old versions. The first registered definition stays active until the browser reloads.
 
-| Card | Tag | Purpose |
+## Card catalog
+
+| Picker name | Standalone filename | Visual setup |
 |---|---|---|
-| Generic | `jelly-generic-card` | Minimal toggle — title and on/off |
-| Toggle | `jelly-toggle-card` | Toggle with image or icon |
-| Device | `jelly-device-card` | Device control with image, toggle, and 4 shortcut buttons |
-| HVAC | `jelly-hvac-card` | Climate card with scrollable temperature rail |
-| Knob | `jelly-knob-card` | Circular arc knob for climate, number, fan, light |
-| Clock | `jelly-clock-card` | Client-side clock with optional AI-generated subtitle |
-| Weather | `jelly-weather-card` | Current conditions + multi-day forecast with candle graphs |
-| Sensor Graph | `jelly-sensor-graph` | History chart with Chart.js and latest-value pill |
-| Camera | `jelly-camera-card` | Live still-image feed with full-screen live stream dialog |
-| Activity | `jelly-activity-card` | Scrollable timeline of recent smart home events |
+| Activity | jelly-activity-card.js | Monitor chosen entities or domains. Local browser history is optional. |
+| Agenda | jelly-agenda-card.js | Select a calendar, number of weeks, event list and location visibility. |
+| Camera | jelly-camera-card.js | Select a camera and still-image refresh interval. |
+| Clock | jelly-clock-card.js | Choose time format, time zone, optional subtitle or text entity. |
+| Curtain | jelly-curtain-card.js | Select a single cover or ordered curtain layers, roles and optional tilt. |
+| Device | jelly-device-card.js | Select a toggle, image and up to four action shortcuts. |
+| Generic | jelly-generic-card.js | A simple toggle with an optional display name. |
+| Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
+| HVAC | jelly-hvac-card.js | Set a climate entity and temperature rail options. |
+| Image | jelly-image-card.js | Choose a local image URL, fit and border style. |
+| Knob | jelly-knob-card.js | Choose a dimmer, fan, climate device or number. A second climate entity can share commands. |
+| Placeholder | jelly-placeholder-card.js | Reserve space while a device is being set up. |
+| Printer | jelly-printer-card.js | Choose a status sensor and optional progress, time, alert and image settings. |
+| Scene | jelly-scene-card.js | Order scenes or scripts and optionally track the selection in an HA helper. |
+| Sensor Graph | jelly-sensor-graph.js | Select one or two numeric sensors and a history range. Chart.js is bundled. |
+| SIP | jelly-sip-card.js | Add named destinations. The device must support the configured URI handler. No numbers are supplied. |
+| Solar | jelly-solar-card.js | Choose live power, today's production and optional consumption sensors. |
+| Toggle | jelly-toggle-card.js | Select a controllable entity, name and image or icon. |
+| TV | jelly-tv-card.js | Select a media player for read-only playback and artwork. |
+| Vacuum | jelly-vacuum-card.js | Select a vacuum and optional battery sensor and image. |
+| Weather | jelly-weather-card.js | Choose a weather entity, forecast length and precipitation display. |
 
-## Quick Start (HACS)
+The collection implements cards. Dashboard arrangements, scripts, helpers, device credentials and integrations stay in your own installation. Never put passwords, access tokens or private call credentials into card options or public web files.
 
-1. In Home Assistant, open **HACS → Frontend → Custom repositories**
-2. Add this repo as type **Dashboard**
-3. Install **Jelly Dashboard**
-4. Add resource URL:
-   - `/hacsfiles/jelly/jelly.js` (if repo name is `jelly`)
-5. Hard-refresh your browser
-
-## Quick Start (Manual)
-
-1. Copy the `jelly` folder to `/config/www/jelly/` on your HA instance
-2. Register the resource: **Settings → Dashboards → Resources** → add `/local/jelly/jelly.js` as **JavaScript Module**
-3. Hard-refresh your browser — Jelly cards appear in the card picker
-4. Activate the **Catppuccin Mocha** theme for the intended look
-
-See [INSTALL.md](INSTALL.md) for detailed setup instructions including HVAC, Weather, Camera, Activity card configuration, custom images, and AI-powered clock messages.
-
-## Activity Card
-
-The Activity card shows a scrollable timeline of recent smart home events — state changes, settings adjustments, and device activity — with timestamps, domain icons, and color-coded state accents. It subscribes to HA's WebSocket for real-time `state_changed` events and persists the log to `localStorage`.
-
-```yaml
-type: custom:jelly-activity-card
-title: Recent Activity
-max_items: 100
-max_hours: 24
-refresh_interval: 30
-domains:
-  - light
-  - switch
-  - climate
-  - cover
-  - fan
-  - lock
-```
-
-| Option | Default | Description |
-|---|---|---|
-| `title` / `name` | `"Recent Activity"` | Card heading |
-| `domains` | 8 defaults (light, switch, lock, cover, climate, fan, automation, scene) | Domains to track |
-| `max_items` | `200` | Max stored events (oldest trimmed) |
-| `max_hours` | *(none)* | Drop events older than N hours |
-| `refresh_interval` | `30` | Seconds between "ago" text refreshes (0 = disabled) |
-| `time_buckets` | *(5 defaults)* | Custom time separators — array of `{ title, seconds }` |
-
-## Development
-
-```bash
-# Build distributable entrypoint
-npm run build
-
-# Deploy to HA via SSH (uses install.sh and env vars)
-npm run deploy
-
-# Quick local push to default HA target
-npm run pushlocal
-```
-
-See [JELLY_SPEC.md](JELLY_SPEC.md) for the full technical specification.
-
-## License
-
-Private project — not published.
+See [installation, upgrades and testing](INSTALL.md) and [third-party notices](THIRD-PARTY.md).

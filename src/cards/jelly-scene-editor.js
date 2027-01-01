@@ -18,13 +18,16 @@ class JellySceneEditor extends JellyManagedEntriesEditor {
   static get configSchema() {
     return [
       { key: 'name',   label: 'Display Name (optional)',                          type: 'text'   },
-      { key: 'entity', label: 'Active Scene Tracker (input_text / input_select)', type: 'entity', domain: ['input_text', 'input_select'] },
+      { key: 'entity', label: 'Last selected scene or script (optional tracker)', type: 'entity', domain: ['input_text', 'input_select'] },
     ];
   }
 
   static get entrySchema() {
     return [
-      { key: 'entity', label: 'Scene Entity', type: 'entity', domain: ['scene'] },
+      { key: 'entity', label: 'Scene or Script Entity', type: 'entity', domain: ['scene', 'script'] },
+      { key: 'name',   label: 'Label (optional)', type: 'text' },
+      { key: 'icon',   label: 'Icon (optional)',  type: 'icon' },
+      { key: 'placeholder', label: 'Disable button with this reason (optional)', type: 'text' },
     ];
   }
 
@@ -33,6 +36,6 @@ class JellySceneEditor extends JellyManagedEntriesEditor {
   }
 }
 
-customElements.define("jelly-scene-editor", JellySceneEditor);
+if (!customElements.get("jelly-scene-editor")) customElements.define("jelly-scene-editor", JellySceneEditor);
 
 export default JellySceneEditor;

@@ -1,0 +1,23 @@
+[
+  "jelly-activity-card",
+  "jelly-agenda-card",
+  "jelly-camera-card",
+  "jelly-clock-card",
+  "jelly-curtain-card",
+  "jelly-device-card",
+  "jelly-generic-card",
+  "jelly-group-toggle-card",
+  "jelly-hvac-card",
+  "jelly-image-card",
+  "jelly-knob-card",
+  "jelly-placeholder-card",
+  "jelly-printer-card",
+  "jelly-scene-card",
+  "jelly-sensor-graph",
+  "jelly-sip-card",
+  "jelly-solar-card",
+  "jelly-toggle-card",
+  "jelly-tv-card",
+  "jelly-vacuum-card",
+  "jelly-weather-card"
+]

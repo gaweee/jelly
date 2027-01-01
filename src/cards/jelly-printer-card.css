@@ -1,0 +1,29 @@
+.card { box-sizing:border-box; padding:12px 20px; gap:10px; color:var(--jelly-text); }
+header,.badge,.alert,.clear,footer { display:flex; align-items:center; }
+header { min-height:36px; gap:12px; }
+.badge { justify-content:center; width:36px; height:36px; flex:none; background:var(--jelly-surface-2); border-radius:50%; }
+.badge ha-icon { --mdc-icon-size:20px; }
+.card[data-printing] .status { color:var(--ctp-teal,#94e2d5); opacity:1; }
+.details { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,43fr) minmax(0,57fr); grid-template-rows:minmax(0,1fr); gap:12px; align-items:center; }
+.printer { width:100%; height:100%; min-height:0; object-fit:contain; align-self:end; max-height:calc(100% - 12px); }
+.printer[hidden] + .readings { grid-column:1 / -1; }
+.readings { min-width:0; max-height:100%; overflow-y:auto; overflow-wrap:anywhere; display:flex; flex-direction:column; gap:9px; }
+.readings > * { flex:none; }
+.status { font-size:15px; line-height:19px; font-weight:500; color:var(--jelly-text); }
+.status::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:7px; vertical-align:2px; background:var(--jelly-text-2); }
+.card[data-printing] .status::before { background:currentColor; }
+.card[data-printing] .readings { gap:5px; }
+.percent { font-size:clamp(20px,8cqw,28px); line-height:1.1; font-variant-numeric:tabular-nums; }
+progress { display:block; width:100%; height:6px; margin:4px 0; border:0; appearance:none; border-radius:4px; overflow:hidden; }
+progress::-webkit-progress-bar { background:var(--jelly-surface-2); }
+progress::-webkit-progress-value { background:var(--ctp-teal,#94e2d5); border-radius:4px; }
+.remaining,.clear,.alert,footer { font-size:12px; line-height:1.3; }
+.remaining,.clear,footer { color:var(--jelly-text-2); }
+.clear,.alert { gap:5px; }
+.clear ha-icon,.alert ha-icon { --mdc-icon-size:15px; flex:none; }
+.clear ha-icon { color:var(--ctp-green,#a6e3a1); }
+.alert { color:var(--ctp-peach,#fab387); }
+footer { flex-direction:column; align-items:flex-start; gap:2px; padding-top:8px; border-top:1px solid var(--jelly-surface-2); }
+.card[data-printing] footer { padding-top:4px; gap:0; }
+footer strong { font-weight:500; color:var(--jelly-text); }
+[hidden] { display:none; }

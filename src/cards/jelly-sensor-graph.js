@@ -1,13 +1,13 @@
+import { registerCard } from "../register.js";
+import Chart from "chart.js/auto";
 import JellyCardBase from "../jelly-base.js";
 
 /**
  * Sensor Graph Card — static line chart from HA sensor history.
- * Uses Chart.js (CDN) for smooth bezier rendering. No interactivity.
+ * Uses bundled Chart.js for smooth bezier rendering. No interactivity.
  * Shows latest data point as a floating pill label.
  */
 
-const CHART_CDN =
-  "https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js";
 const REFRESH_MS = 5 * 60 * 1000; // re-fetch history every 5 min
 
 /* Range presets: hours, target data points */
@@ -121,7 +121,7 @@ const latestPill = {
 /* ------------------------------------------------------------------ */
 /*  Card definition                                                   */
 /* ------------------------------------------------------------------ */
-customElements.define(
+if (!customElements.get("jelly-sensor-graph")) customElements.define(
   "jelly-sensor-graph",
   class JellySensorGraph extends JellyCardBase {
     /* ---- static card metadata ---- */
@@ -200,14 +200,7 @@ customElements.define(
       this._boot();
     }
 
-    async _boot() {
-      try {
-        await this._ensureChartJs();
-        console.log(`[Jelly:sensor-graph] Chart.js loaded OK — window.Chart=${typeof window.Chart}`);
-      } catch (err) {
-        console.error(`[Jelly:sensor-graph] Chart.js failed to load (CDN blocked?):`, err);
-        return; // can't render without Chart.js
-      }
+    _boot() {
       this._setRange(this.config.range || DEFAULT_RANGE);
       this._timer = setInterval(() => this._fetchAndDraw(), REFRESH_MS);
     }
@@ -240,9 +233,15 @@ customElements.define(
           const ent2 = this._hass?.states?.[this.config.entity2];
           const label1 = this.config.name || ent?.attributes?.friendly_name || this.config.entity;
           const label2 = ent2?.attributes?.friendly_name || this.config.entity2;
-          this.$legend.innerHTML =
-            `<span class="legend-item"><span class="legend-dot" style="background:${CTP.mauve}"></span>${label1}</span>` +
-            `<span class="legend-item"><span class="legend-dot" style="background:${CTP.blue}"></span>${label2}</span>`;
+          this.$legend.replaceChildren(...[label1, label2].map((label,i) => {
+            const item = document.createElement("span");
+            item.className = "legend-item";
+            const dot = document.createElement("span");
+            dot.className = "legend-dot";
+            dot.style.background = i ? CTP.blue : CTP.mauve;
+            item.append(dot, document.createTextNode(label));
+            return item;
+          }));
           this.$legend.style.display = "flex";
         } else {
           this.$legend.style.display = "none";
@@ -250,7 +249,7 @@ customElements.define(
       }
 
       // entity or default range changed in config → full refresh
-      if (this.config.entity !== this._prevEntity ||
+      if ((this.config.range || DEFAULT_RANGE) !== this._activeRange || this.config.entity !== this._prevEntity ||
           (this.config.entity2 || null) !== this._prevEntity2) {
         this._setRange(this.config.range || this._activeRange || DEFAULT_RANGE);
         return;
@@ -281,33 +280,15 @@ customElements.define(
 
     disconnectedCallback() {
       if (this._timer) clearInterval(this._timer);
+      this._request = null;
       this._chart?.destroy();
       super.disconnectedCallback();
-    }
-
-    /* ---- Chart.js CDN loader ---- */
-
-    _ensureChartJs() {
-      if (window.Chart) return Promise.resolve();
-      return new Promise((resolve, reject) => {
-        const existing = document.querySelector(`script[src="${CHART_CDN}"]`);
-        if (existing) {
-          if (window.Chart) return resolve();
-          existing.addEventListener("load", resolve);
-          return;
-        }
-        const s = document.createElement("script");
-        s.src = CHART_CDN;
-        s.onload = resolve;
-        s.onerror = () => reject(new Error("Chart.js failed to load"));
-        document.head.appendChild(s);
-      });
     }
 
     /* ---- data fetching ---- */
 
     async _fetchAndDraw() {
-      if (!this.hass || !this.config?.entity) return;
+      if (!this.hass || !this.config?.entity || this.isEditorPreview()) return;
 
       const now = Date.now();
       // throttle: max once per 30s for same entity+range combination
@@ -318,16 +299,16 @@ customElements.define(
       )
         return;
 
+      const request = this._request = {};
       this._fetchAt = now;
       this._prevEntity = this.config.entity;
       this._prevEntity2 = this.config.entity2 || null;
 
       const eid = this.config.entity;
       const liveState = parseFloat(this._hass?.states?.[eid]?.state);
-      const stateObj = this._hass?.states?.[eid];
-      console.log(`[Jelly:sensor-graph] fetchAndDraw — entity=${eid} range=${this._activeRange} liveState=${liveState} stateObj=`, stateObj ? { state: stateObj.state, last_changed: stateObj.last_changed, last_updated: stateObj.last_updated, attributes: stateObj.attributes } : null);
+
       const raw = await this._fetchHistory(eid);
-      console.log(`[Jelly:sensor-graph] raw entries returned: ${raw.length}`, raw.slice(0, 3));
+      if (request !== this._request) return;
 
       // If all APIs return nothing but the entity has a live numeric state,
       // synthesise a single point at now so the chart shows something.
@@ -336,18 +317,16 @@ customElements.define(
           ? [{ last_changed: Date.now(), state: String(liveState) }]
           : []
       );
-      if (raw.length === 0 && finalRaw.length > 0) {
-        console.log(`[Jelly:sensor-graph] using live state fallback: ${liveState}`);
-      }
+
 
       this._data = this._bucket(finalRaw);
-      console.log(`[Jelly:sensor-graph] bucketed — labels=${this._data.labels.length} hasValues=${this._data.data.some(v => v != null)}`, this._data);
 
       // Fetch second sensor if configured
       if (this.config.entity2) {
         const eid2 = this.config.entity2;
         const liveState2 = parseFloat(this._hass?.states?.[eid2]?.state);
         const raw2 = await this._fetchHistory(eid2);
+        if (request !== this._request) return;
         const finalRaw2 = raw2.length > 0 ? raw2 : (
           isFinite(liveState2)
             ? [{ last_changed: Date.now(), state: String(liveState2) }]
@@ -366,7 +345,6 @@ customElements.define(
       const start = new Date(Date.now() - h * 36e5).toISOString();
       const end = new Date().toISOString();
 
-      console.log(`[Jelly:sensor-graph] _fetchHistory — entity=${eid} start=${start}`);
 
       // Try WebSocket history first
       try {
@@ -380,16 +358,12 @@ customElements.define(
           significant_changes_only: false,
         });
         const entries = result?.[eid] || [];
-        console.log(`[Jelly:sensor-graph] WS history entries: ${entries.length}`, entries.slice(0, 3));
         if (entries.length) {
           const normalized = this._normalizeWS(entries);
           const hasNumeric = normalized.some((e) => isFinite(parseFloat(e.state)));
-          console.log(`[Jelly:sensor-graph] WS normalized: ${normalized.length} entries, hasNumeric=${hasNumeric}`);
           if (hasNumeric) return normalized;
-          console.log(`[Jelly:sensor-graph] WS history has no numeric values, falling through to statistics`);
         }
       } catch (_wsErr) {
-        console.warn("[Jelly:sensor-graph] WS history failed", _wsErr);
       }
 
       // Fallback: REST history API
@@ -399,16 +373,12 @@ customElements.define(
           `history/period/${start}?filter_entity_id=${eid}&end_time=${end}&minimal_response&no_attributes`
         );
         const entries = r?.[0] || [];
-        console.log(`[Jelly:sensor-graph] REST history entries: ${entries.length}`, entries.slice(0, 3));
         if (entries.some((e) => isFinite(parseFloat(e.state ?? e.s)))) return entries;
-        console.log(`[Jelly:sensor-graph] REST history has no numeric values, falling through to statistics`);
       } catch (e) {
-        console.warn("[Jelly:sensor-graph] REST history failed", e);
       }
 
       // Last resort: long-term statistics (sensors not stored in state history,
       // e.g. soil monitors, energy meters from certain integrations)
-      console.log(`[Jelly:sensor-graph] trying statistics fallback`);
       return this._fetchStatistics(eid);
     }
 
@@ -419,7 +389,6 @@ customElements.define(
       // 5minute resolution for 24h, hourly for longer ranges
       const period = h <= 24 ? "5minute" : "hour";
 
-      console.log(`[Jelly:sensor-graph] _fetchStatistics — period=${period}`);
       try {
         const result = await this._hass.callWS({
           type: "recorder/statistics_during_period",
@@ -429,16 +398,13 @@ customElements.define(
           period,
           types: ["mean", "state"],
         });
-        console.log(`[Jelly:sensor-graph] statistics raw result keys:`, Object.keys(result || {}));
         // Match by exact key or by any key that ends with the entity id's object_id
         // (some integrations store under a different prefix)
         const exactEntries = result?.[eid];
         const fallbackKey = exactEntries == null
           ? Object.keys(result || {}).find(k => k === eid || k.endsWith(':' + eid) || k.endsWith('_' + eid.split('.')[1]))
           : null;
-        if (fallbackKey) console.log(`[Jelly:sensor-graph] statistics key mismatch — using key: ${fallbackKey}`);
         const entries = exactEntries ?? (fallbackKey ? result[fallbackKey] : []) ?? [];
-        console.log(`[Jelly:sensor-graph] statistics entries: ${entries.length}`, entries.slice(0, 3));
         return entries.map((e) => {
           const t =
             typeof e.start === "number"
@@ -448,7 +414,6 @@ customElements.define(
           return { last_changed: t, state: v != null ? String(v) : "unavailable" };
         });
       } catch (err) {
-        console.warn("[Jelly:sensor-graph] statistics fallback failed", err);
         return [];
       }
     }
@@ -572,16 +537,13 @@ customElements.define(
     /* ---- chart rendering ---- */
 
     _draw() {
-      console.log(`[Jelly:sensor-graph] _draw called — canvas=${!!this.$canvas} Chart=${typeof window.Chart}`);
-      if (!this.$canvas || !window.Chart) {
-        console.warn(`[Jelly:sensor-graph] _draw bailed — canvas=${!!this.$canvas} Chart=${typeof window.Chart}`);
+      if (!this.$canvas || !this.isConnected) {
         return;
       }
 
       const { labels, data } = this._data || { labels: [], data: [] };
 
       const hasValues = data.some((v) => v != null);
-      console.log(`[Jelly:sensor-graph] _draw — data.length=${data.length} hasValues=${hasValues}`);
       if (!data.length || !hasValues) {
         if (this.$empty) this.$empty.style.display = "flex";
         this.$canvas.style.display = "none";
@@ -703,3 +665,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-sensor-graph", "Jelly Sensor Graph", "Static sensor history chart with smooth line and latest-value label");

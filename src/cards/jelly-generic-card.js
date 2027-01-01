@@ -1,10 +1,11 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 
 /**
  * Generic Card — minimal reference card with title and toggle.
  * Serves as the canonical implementation of the Jelly height-sizing contract.
  */
-customElements.define(
+if (!customElements.get("jelly-generic-card")) customElements.define(
   "jelly-generic-card",
   class JellyGenericCard extends JellyCardBase {
 
@@ -96,3 +97,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-generic-card", "Jelly Generic Card", "Minimal card with title and toggle \u2014 reference sizing implementation");

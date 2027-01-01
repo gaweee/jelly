@@ -1,4 +1,6 @@
 // Base class for Jelly cards. Handles asset loading, shadow DOM, helpers, gestures, and optimistic UI.
+import "./theme.js";
+import "./jelly-editor.js";
 import { JELLY_BASE_CSS, JELLY_CARD_ASSETS } from "./generated/inline-assets.js";
 
 const DEFAULT_OPTIMISTIC_TIMEOUT = 1200;
@@ -21,16 +23,21 @@ export class JellyCardBase extends HTMLElement {
   }
 
   async setConfig(config) {
-    if (!config || !config.entity) {
-      throw new Error("Jelly: entity is required");
+    if (!config) throw new Error("Jelly: configuration is required");
+    this.config = { ...config };
+    if (!config.entity) {
+      if (!this.shadowRoot) this.attachShadow({mode:"open"});
+      if (!this._assetsLoaded) this.shadowRoot.innerHTML =
+        "<ha-card style='display:block;padding:16px'>Choose an entity in the visual editor.</ha-card>";
+      this._updateAvailability();
+      return;
     }
-
-    this.config = config;
     if (typeof this.validateConfig === "function") {
       this.validateConfig(config);
     }
 
     await this._ensureAssets();
+    this._updateAvailability();
     this._applyCardDimensions();
     this.render?.();
   }
@@ -39,7 +46,42 @@ export class JellyCardBase extends HTMLElement {
     this._hass = hass;
     this._resolvePending();
     if (this._assetsLoaded) {
+      this._updateAvailability();
       this.render?.();
+    }
+  }
+
+  _updateAvailability() {
+    const card = this.shadowRoot?.querySelector("ha-card");
+    if (!card || !this._hass) return;
+    let message = this._hass.connected === false ? "Home Assistant disconnected" : "";
+    if (!message && this.constructor.requiresEntity && !this.config?.entity) message = "Choose an entity";
+    if (!message && ["jelly-knob-card", "jelly-toggle-card"].includes(this.localName) && this.config?.entity) {
+      const state = this.stateObj()?.state;
+      if (!state || ["unknown", "unavailable"].includes(state)) {
+        message = !state ? "Entity missing" : state === "unknown" ? "Awaiting state" : "Device unavailable";
+      }
+    }
+    if (message) {
+      if (!this._availabilityNote) {
+        const note = this._availabilityNote = document.createElement("div");
+        note.setAttribute("role", "status");
+        note.style.cssText = "position:absolute;inset:0;z-index:4;display:grid;place-content:center;padding:12px;text-align:center;background:var(--ha-card-background,#272737);border-radius:inherit;color:var(--primary-text-color,#d9dcf0)";
+        card.style.position ||= "relative";
+        card.append(note);
+      }
+      for (const child of card.children) if (child !== this._availabilityNote && !child.inert) {
+        child.inert = true;
+        child.dataset.jellyAvailabilityLock = "";
+      }
+      this._availabilityNote.textContent = [this.config?.name, message].filter(Boolean).join(" · ");
+    } else if (this._availabilityNote) {
+      this._availabilityNote.remove();
+      this._availabilityNote = null;
+      for (const child of card.querySelectorAll("[data-jelly-availability-lock]")) {
+        child.inert = false;
+        delete child.dataset.jellyAvailabilityLock;
+      }
     }
   }
 
@@ -55,7 +97,20 @@ export class JellyCardBase extends HTMLElement {
     return this._hass?.states?.[entityId];
   }
 
+  static get requiresEntity() {
+    return this.prototype.setConfig === JellyCardBase.prototype.setConfig;
+  }
+
+  isEditorPreview() {
+    if (this.preview === true) return true;
+    for (let el = this; el; el = el.parentElement || el.getRootNode()?.host) {
+      if (el.matches("hui-card-preview, hui-card-picker, hui-dialog-edit-card, hui-dialog-create-card")) return true;
+    }
+    return false;
+  }
+
   callService(domain, service, data) {
+    if (this.isEditorPreview() || this._hass?.connected === false) return;
     if (!this._hass?.callService) return;
     return this._hass.callService(domain, service, data);
   }
@@ -70,6 +125,7 @@ export class JellyCardBase extends HTMLElement {
     const {
       onTap,
       onDoubleTap,
+      directTapSelector,
       onHold,
       onSwipe,
       holdTime = 500,
@@ -80,6 +136,8 @@ export class JellyCardBase extends HTMLElement {
     let holdTimer = null;
     let tapTimer = null;
     let lastTap = 0;
+    let directTarget = null;
+    let suppressUntil = 0;
     let pointerDown = false;
     let holdFired = false;
     let startX = 0;
@@ -93,11 +151,16 @@ export class JellyCardBase extends HTMLElement {
 
     const cancel = () => {
       pointerDown = false;
+      if (directTapSelector) lastTap = 0;
       holdFired = false;
       clearTimers();
     };
 
     const handlePointerDown = (ev) => {
+      if (directTapSelector) {
+        if (!ev.isPrimary || ev.button !== 0) return cancel();
+        directTarget = ev.target.closest(directTapSelector);
+      }
       pointerDown = true;
       holdFired = false;
       clearTimers();
@@ -126,15 +189,27 @@ export class JellyCardBase extends HTMLElement {
       const dy = ev.clientY - startY;
       const absX = Math.abs(dx);
       const absY = Math.abs(dy);
-      if (onSwipe && (absX > swipeThreshold || absY > swipeThreshold)) {
+      if (absX > swipeThreshold || absY > swipeThreshold) {
         const dir =
           absX > absY ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
-        onSwipe(dir);
+        onSwipe?.(dir);
         cancel();
         return;
       }
 
       const now = Date.now();
+      // A precise switch tap performs the row action immediately. Consume the
+      // second tap of the same gesture, even if it lands on the row label.
+      if (directTapSelector && onDoubleTap) {
+        if (now < suppressUntil) return;
+        if (directTarget && directTarget.contains(ev.target)) {
+          clearTimers();
+          lastTap = 0;
+          suppressUntil = now + doubleTime;
+          onDoubleTap();
+          return;
+        }
+      }
       if (onDoubleTap && now - lastTap <= doubleTime) {
         clearTimers();
         lastTap = 0;
@@ -151,17 +226,21 @@ export class JellyCardBase extends HTMLElement {
       clearTimeout(holdTimer);
     };
 
+    const handlePointerLeave = () => {
+      if (pointerDown) cancel();
+    };
+
     target.addEventListener("pointerdown", handlePointerDown);
     target.addEventListener("pointerup", handlePointerUp);
     target.addEventListener("pointercancel", cancel);
-    target.addEventListener("pointerleave", cancel);
+    target.addEventListener("pointerleave", handlePointerLeave);
 
     const cleanup = () => {
       cancel();
       target.removeEventListener("pointerdown", handlePointerDown);
       target.removeEventListener("pointerup", handlePointerUp);
       target.removeEventListener("pointercancel", cancel);
-      target.removeEventListener("pointerleave", cancel);
+      target.removeEventListener("pointerleave", handlePointerLeave);
     };
 
     this._gestureBindings.push(cleanup);
@@ -271,12 +350,11 @@ export class JellyCardBase extends HTMLElement {
   }
 
   static async getConfigElement() {
-    if (!customElements.get("jelly-card-editor")) {
-      await import("./jelly-editor.js");
-    }
     const el = document.createElement("jelly-card-editor");
     el.setCardMeta({
       tag: this.cardTag,
+      requiresEntity: this.requiresEntity,
+      minUnits: this.prototype._applyCardDimensions === JellyCardBase.prototype._applyCardDimensions ? this.minUnits : null,
       domains: this.cardDomains,
       editorSchema: this.editorSchema,  // per-widget override
     });
@@ -285,7 +363,7 @@ export class JellyCardBase extends HTMLElement {
 
   static getStubConfig(hass) {
     const tag = this.cardTag || "jelly-card";
-    const entity = this._pickEntity(hass, this.cardDomains) || "light.example";
+    const entity = this._pickEntity(hass, this.cardDomains) || "";
     return { type: `custom:${tag}`, entity };
   }
 
@@ -296,7 +374,7 @@ export class JellyCardBase extends HTMLElement {
       const found = Object.keys(hass.states).find((id) => id.startsWith(domain + "."));
       if (found) return found;
     }
-    return Object.keys(hass.states)[0] || null;
+    return domains?.length ? null : Object.keys(hass.states)[0] || null;
   }
 
   disconnectedCallback() {
@@ -357,6 +435,7 @@ export class JellyCardBase extends HTMLElement {
 
     this._applyCardDimensions();
     this._assetsLoaded = true;
+    this._updateAvailability();
   }
 
   _resolvePending() {

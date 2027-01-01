@@ -1,3 +1,5 @@
+import { registerCard } from "../register.js";
+import "./jelly-scene-editor.js";
 import JellyCardBase from "../jelly-base.js";
 
 /**
@@ -8,9 +10,16 @@ import JellyCardBase from "../jelly-base.js";
  *   entity  — (optional) input_text / input_select entity tracking the active scene
  *   name    — (optional) display name override
  *   entries — [{ entity: "scene.movie_night" }, …]
+ *
+ * Opt-in per-entry keys (defaults keep the original behaviour):
+ *   name        — label override (default: friendly_name)
+ *   icon        — icon override (default: entity icon, else mdi:palette)
+ *   placeholder — reason text; renders a dimmed, non-actionable button for a
+ *                 scene/script that does not exist yet (entity may be omitted)
+ *   entity may also be a script.* — it is run with script.turn_on
  */
 
-customElements.define(
+if (!customElements.get("jelly-scene-card")) customElements.define(
   "jelly-scene-card",
   class JellySceneCard extends JellyCardBase {
 
@@ -23,15 +32,12 @@ customElements.define(
     /* ── Editor: managed entries list ── */
 
     static async getConfigElement() {
-      if (!customElements.get("jelly-scene-editor")) {
-        await import("./jelly-scene-editor.js");
-      }
       return document.createElement("jelly-scene-editor");
     }
 
     static getStubConfig(hass) {
       const tag = this.cardTag;
-      const entity = JellyCardBase._pickEntity(hass, ["input_text", "input_select"]) || "";
+      const entity = ""; // Never write to an automatically chosen tracker.
       const scene = JellyCardBase._pickEntity(hass, ["scene"]) || "";
       return {
         type: `custom:${tag}`,
@@ -80,17 +86,15 @@ customElements.define(
       const activeSceneId = this._getActiveSceneId();
 
       // Rebuild buttons if scene list changed
-      const sceneKey = scenes.map((s) => s.entityId).join(",");
+      const sceneKey = JSON.stringify(scenes);
       if (sceneKey !== this._lastSceneKey) {
         this._lastSceneKey = sceneKey;
         this._rebuildButtons(scenes);
       }
 
       // Update active state on each button
-      scenes.forEach((scene) => {
-        const btn = this.$sceneList.querySelector(
-          `[data-entity="${scene.entityId}"]`
-        );
+      scenes.forEach((scene, index) => {
+        const btn = this.$sceneList.children[index];
         if (!btn) return;
 
         const isActive = activeSceneId && scene.entityId === activeSceneId;
@@ -98,8 +102,7 @@ customElements.define(
 
         // Update name from HA entity
         const entity = this.stateObj(scene.entityId);
-        const name = entity?.attributes?.friendly_name
-          || scene.entityId.split(".").pop().replace(/_/g, " ");
+        const name = this._sceneName(scene, entity);
         btn.querySelector(".scene-name").textContent = name;
 
         // Update entity count
@@ -122,23 +125,33 @@ customElements.define(
     _getScenes() {
       const entries = Array.isArray(this.config.entries) ? this.config.entries : [];
       return entries
-        .filter(e => e.entity)
-        .map(e => ({ entityId: e.entity }));
+        .map((e, i) => ({ e: typeof e === "string" ? { entity: e } : e, i }))
+        .filter(({ e }) => e?.placeholder || /^(scene|script)\.[a-z0-9_]+$/.test(e?.entity))
+        .map(({ e, i }) => ({
+          // Placeholders without an entity get a stable synthetic key
+          entityId: e.entity || `placeholder.${i}`,
+          name: e.name,
+          icon: e.icon,
+          placeholder: e.placeholder || null,
+        }));
+    }
+
+    _sceneName(scene, entity) {
+      return scene.name
+        || entity?.attributes?.friendly_name
+        || scene.entityId.split(".").pop().replace(/_/g, " ");
     }
 
     /**
      * Read the active scene from the tracker entity.
      */
     _getActiveSceneId() {
-      if (!this.config.entity) return null;
-      const tracker = this.stateObj(this.config.entity);
-      if (!tracker) return null;
-      // The state holds the scene entity ID or scene name
-      const val = tracker.state;
-      // If it already looks like an entity id, use it directly
-      if (val && val.startsWith("scene.")) return val;
-      // Otherwise check if it matches any configured scene's friendly name
-      return null;
+      const tracker = this.config.entity ? this.stateObj(this.config.entity) : null;
+      const val = tracker?.state;
+      // Tracker holds a scene/script entity ID
+      if (val && /^(scene|script)\./.test(val)) return val;
+      // No usable tracker value: keep the last successful local activation
+      return this._localActiveId || null;
     }
 
     /**
@@ -150,11 +163,15 @@ customElements.define(
       this._sceneCleanups = [];
       this.$sceneList.innerHTML = "";
 
+      if (!scenes.length) {
+        const empty = document.createElement("span");
+        empty.textContent = "Add a scene or script";
+        this.$sceneList.appendChild(empty);
+      }
       scenes.forEach((scene) => {
         const entity = this.stateObj(scene.entityId);
-        const icon = entity?.attributes?.icon || "mdi:palette";
-        const name = entity?.attributes?.friendly_name
-          || scene.entityId.split(".").pop().replace(/_/g, " ");
+        const icon = scene.icon || entity?.attributes?.icon || "mdi:palette";
+        const name = this._sceneName(scene, entity);
         const memberIds = entity?.attributes?.entity_id || [];
         const countText = memberIds.length
           ? `${memberIds.length} ${memberIds.length === 1 ? 'entity' : 'entities'}`
@@ -165,13 +182,23 @@ customElements.define(
         btn.dataset.entity = scene.entityId;
         btn.innerHTML = `
           <div class="scene-icon">
-            <ha-icon icon="${icon}"></ha-icon>
+            <ha-icon></ha-icon>
           </div>
           <div class="scene-info">
-            <span class="scene-name">${name}</span>
+            <span class="scene-name"></span>
             <span class="scene-count">${countText}</span>
           </div>
         `;
+
+        btn.querySelector("ha-icon").setAttribute("icon", icon);
+        btn.querySelector(".scene-name").textContent = name;
+        if (scene.placeholder) {
+          // Not actionable: dimmed with a dashed ring, reason in the tooltip
+          btn.dataset.placeholder = "true";
+          btn.title = `PLACEHOLDER: ${name} — ${scene.placeholder}`;
+          this.$sceneList.appendChild(btn);
+          return;
+        }
 
         const cleanup = this.bindInteractions(btn, {
           onTap: () => this._activateScene(scene.entityId)
@@ -185,11 +212,24 @@ customElements.define(
     /**
      * Activate a scene and optionally write to the active-scene tracker.
      */
-    _activateScene(entityId) {
-      // Fire the scene
-      this.callService("scene", "turn_on", { entity_id: entityId });
+    async _activateScene(entityId) {
+      // Fire the scene (or script); only report feedback once it succeeded
+      if (this._activating || !this.hass?.callService || !this.stateObj(entityId)
+          || this.stateObj(entityId).state === "unavailable") return;
+      this._activating = true;
+      const fireDomain = entityId.startsWith("script.") ? "script" : "scene";
+      try {
+        await this.callService(fireDomain, "turn_on", { entity_id: entityId });
+      } catch (err) {
+        // Failure: leave the previous highlight untouched
+        this._activating = false;
+        this.$title.textContent = (this.config.name || "Scenes") + " · Action failed";
+        console.warn("Jelly Scene: activation failed", entityId, err);
+        return;
+      }
 
-      // Optimistic: highlight immediately
+      // Highlight the activated scene
+      this._localActiveId = entityId;
       this.$sceneList.querySelectorAll(".scene-btn").forEach((btn) => {
         btn.setAttribute(
           "data-active",
@@ -197,21 +237,28 @@ customElements.define(
         );
       });
 
-      // Write to tracker entity if configured
+      // Write to tracker entity if configured (after the action succeeded)
       if (this.config.entity) {
         const domain = this.config.entity.split(".")[0];
-        if (domain === "input_text") {
-          this.callService("input_text", "set_value", {
-            entity_id: this.config.entity,
-            value: entityId
-          });
-        } else if (domain === "input_select") {
-          this.callService("input_select", "select_option", {
-            entity_id: this.config.entity,
-            option: entityId
-          });
+        try {
+          if (domain === "input_text") {
+            await this.callService("input_text", "set_value", {
+              entity_id: this.config.entity,
+              value: entityId
+            });
+          } else if (domain === "input_select") {
+            await this.callService("input_select", "select_option", {
+              entity_id: this.config.entity,
+              option: entityId
+            });
+          }
+        } catch (err) {
+          // Scene ran; only the tracker write failed — keep the local highlight
+          this.$title.textContent = (this.config.name || "Scenes") + " · Tracker unavailable";
+          console.warn("Jelly Scene: tracker update failed", this.config.entity, err);
         }
       }
+      this._activating = false;
     }
 
     /**
@@ -232,3 +279,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-scene-card", "Jelly Scene Card", "Horizontal scene picker with squarish icon buttons and scroll fade");

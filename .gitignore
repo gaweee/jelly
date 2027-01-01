@@ -1,6 +1,14 @@
 dist/*
 !dist/jelly.js
+!dist/cards/
+dist/cards/*
+!dist/cards/jelly-*.js
+!dist/cards/index.json
 release/
 .npm-cache/
 .DS_Store
 node_modules/
+
+.env
+.env.*
+backups/

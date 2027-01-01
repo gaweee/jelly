@@ -1,0 +1,18 @@
+.card { box-sizing:border-box; padding:12px; display:flex; flex-direction:column; gap:5px; --solar:var(--ctp-yellow,#f9e2af); font-variant-numeric:tabular-nums; }
+header,.daily,.axis { display:flex; align-items:center; gap:6px; }
+header ha-icon { color:var(--solar); --mdc-icon-size:16px; }
+.title { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.now { margin-left:auto; color:var(--solar); white-space:nowrap; font-size:12px; }
+.daily { align-items:baseline; flex-wrap:wrap; }
+.daily span,.comparison,.axis { color:var(--jelly-text-2); font-size:12px; }
+.generated { font-size:clamp(21px,2vw,32px); font-weight:500; line-height:1.1; }
+.percent { color:var(--ctp-green,#a6e3a1); }
+.used { font-weight:500; color:var(--jelly-text); }
+.chart { margin-top:auto; min-height:0; }
+.bars { height:clamp(20px,5vh,52px); display:grid; grid-template-columns:repeat(24,minmax(0,1fr)); gap:2px; align-items:end; }
+.bar { display:block; min-height:1px; border-radius:3px 3px 0 0; background:var(--jelly-text-2); opacity:.55; }
+.bar[data-empty] { visibility:hidden; }
+.bar[data-current] { background:var(--solar); opacity:1; }
+.axis { justify-content:space-between; margin-top:2px; font-size:10px; }
+[hidden] { display:none!important; }
+.history-status { margin-top:auto; color:var(--jelly-text-2); font-size:12px; }

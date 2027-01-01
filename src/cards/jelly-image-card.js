@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 
 /**
@@ -9,7 +10,7 @@ import JellyCardBase from "../jelly-base.js";
  *   fit             — CSS object-fit value: fill | contain | cover (default "contain")
  *   borderless      — boolean, removes card background/radius so image floats on dashboard
  */
-customElements.define(
+if (!customElements.get("jelly-image-card")) customElements.define(
   "jelly-image-card",
   class JellyImageCard extends JellyCardBase {
 
@@ -106,3 +107,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-image-card", "Jelly Image Card", "Static image display with configurable fit and optional borderless mode");

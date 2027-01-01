@@ -298,3 +298,361 @@ ha-card {
     font-size: 1.2rem;
   }
 }
+
+/* ═══════════════════════════════════════════
+   Opt-in: fan pill + flip to fan back face (fan_entity)
+   Everything below is inert unless .flip has .has-flip
+   ═══════════════════════════════════════════ */
+
+/* Plain flex wrapper by default — layout identical to a bare .card */
+.flip {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.fan-pill,
+.back-face,
+.knob-room-marker {
+  display: none;
+}
+
+/* ── Room temperature marker (show_room_temp) ── */
+.card[data-room-marker="true"] .knob-room-marker {
+  display: inline;
+  fill: var(--jelly-surface);
+  stroke: var(--jelly-text-2);
+  stroke-width: 2;
+}
+
+/* ── 3D flip ── */
+.flip.has-flip {
+  perspective: 1200px;
+}
+
+.flip.has-flip > .card {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+}
+
+.flip.has-flip > .back-face {
+  display: flex;
+  position: absolute;
+  inset: 0;
+  transform: rotateY(180deg);
+  padding: 20px;
+  gap: 12px;
+}
+
+.flip.has-flip.flipped > .front-face { transform: rotateY(-180deg); pointer-events: none; }
+.flip.has-flip.flipped > .back-face  { transform: rotateY(0deg); }
+.flip.has-flip:not(.flipped) > .back-face { pointer-events: none; }
+
+/* ── Fan pill (front, top-left; replaces the prefix icon slot) ── */
+.flip.has-flip .front-face .prefix-icon { display: none !important; }
+
+.flip.has-flip .fan-pill {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px 0 8px;
+  border: none;
+  outline: none;
+  border-radius: 999px;
+  background: var(--jelly-surface-2);
+  color: var(--jelly-text-2);
+  font-family: inherit;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--jelly-fast), color var(--jelly-fast);
+}
+
+.fan-pill[data-on="true"] {
+  background: color-mix(in srgb, var(--jelly-on) 22%, transparent);
+  color: var(--jelly-on);
+}
+
+.fan-pill-icon { --mdc-icon-size: 16px; }
+
+.fan-pill-label {
+  white-space: nowrap;
+  font-weight: var(--w-medium);
+}
+
+/* Long-press progress — fills under the pill over the hold time */
+.fan-pill-hold {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -5px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--jelly-on);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+}
+
+.fan-pill.pressing .fan-pill-hold {
+  opacity: 1;
+  transform: scaleX(1);
+  transition: transform var(--hold-ms, 550ms) linear;
+}
+
+/* ── Spinning fan icons; speed via --spin-dur ── */
+@keyframes jelly-fan-spin { to { transform: rotate(360deg); } }
+
+.spin[data-spinning="true"] {
+  animation: jelly-fan-spin var(--spin-dur, 1s) linear infinite;
+}
+
+/* ── Back face ── */
+.fan-toggle {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.back-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-right: 56px; /* room for the toggle */
+  min-height: 32px;
+  flex-shrink: 0;
+}
+
+.back-header .title,
+.back-header .status { text-align: left; }
+
+.back-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--jelly-surface-2);
+  color: var(--jelly-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.back-btn ha-icon { --mdc-icon-size: 18px; }
+
+.back-fan {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.back-fan-icon {
+  --mdc-icon-size: clamp(40px, 22cqh, 76px);
+  color: var(--jelly-text-2);
+  transition: color var(--jelly-fast);
+}
+
+.back-face[data-state="on"] .back-fan-icon { color: var(--jelly-on); }
+
+.back-speed { color: var(--jelly-text-2); }
+
+/* Segmented speed control */
+.fan-segments {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--jelly-surface-2);
+  flex-shrink: 0;
+}
+
+.fan-segments:empty { display: none; }
+
+.fan-seg {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--jelly-text-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  padding: 0 2px;
+  -webkit-tap-highlight-color: transparent;
+  transition: background var(--jelly-fast), color var(--jelly-fast);
+}
+
+.fan-seg[data-active="true"] {
+  background: var(--jelly-on);
+  color: var(--jelly-surface);
+}
+
+.fan-seg:disabled { opacity: 0.4; cursor: default; }
+
+/* Fan scenes */
+.fan-scenes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.fan-scenes:empty { display: none; }
+
+.fan-scenes .shortcut[data-placeholder="true"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--jelly-text-2) 40%, transparent);
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.fan-scenes .shortcut[data-placeholder="true"]:hover {
+  background: transparent;
+  color: var(--jelly-text);
+  transform: none;
+}
+
+/* ── Reduced motion: no spin, instant flip ── */
+@media (prefers-reduced-motion: reduce) {
+  .spin[data-spinning="true"] { animation: none; }
+  .flip.has-flip > .card { transition: none; }
+  .fan-pill.pressing .fan-pill-hold { transition: none; transform: scaleX(1); }
+}
+
+/* ── Opt-in: HVAC mode buttons (mode_buttons) ── */
+.shortcut.mode-btn[data-active="true"] {
+  background: color-mix(in srgb, var(--jelly-on) 22%, transparent);
+  color: var(--jelly-on);
+}
+
+.shortcut.mode-btn[data-placeholder="true"],
+.shortcut.mode-btn[data-placeholder="true"]:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--jelly-text-2) 40%, transparent);
+  color: var(--jelly-text);
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+/* ── Opt-in: compact (config.compact) — short tiles ── */
+.card[data-compact="true"] {
+  padding: 14px 16px 12px;
+  gap: 6px;
+}
+
+.card[data-compact="true"] .knob-section {
+  top: 0;
+}
+
+.card[data-compact="true"] .knob-container {
+  width: 176px;
+}
+
+.card[data-compact="true"] .title {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.card[data-compact="true"] .value {
+  font-size: clamp(18px, 20cqw, 34px);
+}
+
+.card[data-compact="true"] .unit {
+  font-size: clamp(12px, 9cqw, 18px);
+}
+
+.card[data-compact="true"] .status {
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.card[data-compact="true"] .knob-footer {
+  left: -36px;
+  right: -36px;
+  bottom: 0;
+}
+
+.card[data-compact="true"] .knob-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 1.1rem;
+}
+
+.card[data-compact="true"] .shortcuts {
+  gap: 6px;
+}
+
+.card[data-compact="true"] .shortcut {
+  padding: 6px 4px;
+  gap: 2px;
+}
+
+.card[data-compact="true"] .shortcut ha-icon {
+  --mdc-icon-size: 18px;
+}
+
+.card[data-compact="true"] .shortcut .t-label {
+  font-size: 10px;
+}
+
+.card[data-compact="true"] + .back-face {
+  padding: 14px 16px 12px;
+  gap: 8px;
+}
+
+/* Wall thermostat proportions shared with the L1 kiosk. */
+
+    .card[data-wall-hvac="true"] .knob-section {
+      container-type:size; display:grid; place-items:center;
+    }
+    .card[data-wall-hvac="true"] .knob-container {
+      width:min(90cqw, calc(90cqh + var(--arc-compensation, 0px))); height:auto; aspect-ratio:1;
+      max-height:none; flex:none;
+    }
+    .card[data-wall-hvac="true"] .knob-min,
+    .card[data-wall-hvac="true"] .knob-max { display:none; }
+    .card[data-wall-hvac="true"] .knob-footer {
+      inset:0; display:block; pointer-events:none;
+    }
+    .card[data-wall-hvac="true"] .knob-btn {
+      position:absolute; top:90%; transform:translate(-50%,-50%);
+      width:36px; height:36px; font-size:22px; pointer-events:auto;
+    }
+    .knob-btn::before { content:""; position:absolute; inset:-4px; }
+    .knob-decr { left:31%; }
+    .knob-incr { left:69%; }
+    .card[data-wall-hvac="true"] .value {font-size:clamp(30px,16cqw,46px)}
+    .card[data-wall-hvac="true"] .title {font-size:16px}
+    .card[data-wall-hvac="true"] .status {font-size:13px}
+
+
+.flip:has(#ceiling-speed-picker) .fan-pill[data-on="true"] {background:#794bb3;color:white}
+.flip:has(#ceiling-speed-picker) .fan-pill::before {content:"";position:absolute;inset:-8px 0}
+#ceiling-speed-picker {position:absolute;top:50px;left:16px;z-index:12;display:flex;gap:4px;padding:4px;border:1px solid #555568;border-radius:12px;background:#262637;box-shadow:0 4px 12px #17172366}
+#ceiling-speed-picker[hidden] {display:none}
+#ceiling-speed-picker button {min-height:44px;padding:0 10px;border:0;border-radius:9px;background:#36364a;color:#d9dcf0;font:600 13px system-ui}
+#ceiling-speed-picker button[aria-pressed="true"] {background:#cba6f7;color:#211e2f}

@@ -1,30 +1,7 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 
-/**
- * Agenda Card — 5-week calendar grid with travel lane overlays.
- *
- * Week logic:
- *   If today is Wednesday or later  → this week + next 4
- *   Otherwise                       → previous week + this week + next 3
- *
- * Each day cell is a proper box (60px min) with the date number top-right.
- * Today's entire cell is highlighted.
- *
- * Travel lines:
- *   • Circular takeoff icon → thin bar → circular landing icon
- *   • Each trip gets its own lane (row offset) and accent color
- *   • Up to 3 concurrent travel lanes per week row
- *
- * Config:
- *   name   — (optional) display name override
- *   entity — (optional) calendar entity (future)
- *
- * Data source is isolated in fetchTravelData() — currently returns demo data;
- * will be replaced with real Google Calendar / HA calendar integration later.
- */
-
-/* ─── Constants ────────────────────────────────────────────────────── */
-
+/** Local calendar grid with optional read-only Home Assistant events. */
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
@@ -36,16 +13,6 @@ const LANE_ACCENTS = [
   { fill: "rgba(245,194,231,0.30)", stroke: "rgb(245,194,231)", bg: "rgba(245,194,231,0.25)" }, // pink
   { fill: "rgba(166,227,161,0.30)", stroke: "rgb(166,227,161)", bg: "rgba(166,227,161,0.25)" }, // green
 ];
-
-const TRAVEL_ICONS = [
-  "mdi:airplane-takeoff",
-  "mdi:train",
-  "mdi:car",
-  "mdi:ferry",
-  "mdi:bus",
-];
-
-/* ─── Helpers ──────────────────────────────────────────────────────── */
 
 /** Monday of the ISO week containing `date`. */
 function mondayOfWeek(date) {
@@ -72,158 +39,38 @@ function addDays(d, n) {
   return r;
 }
 
-/** Random int in [min, max]. */
-function randInt(min, max) {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
+// HA all-day dates are local calendar days. Their end date is exclusive.
+function calendarDate(value) {
+  const text = typeof value === "string" ? value : value?.dateTime || value?.date;
+  if (!text) return null;
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(text) ? text + "T00:00:00" : text);
+  return Number.isFinite(date.getTime()) ? date : null;
 }
 
-/* ─────────────────────────────────────────────────────────────────── */
-/*  Data source — isolated for future replacement                    */
-/* ─────────────────────────────────────────────────────────────────── */
-
-/**
- * Fetch travel / calendar data for the visible date range.
- *
- * Returns an array of travel objects:
- *   { start: Date, end: Date, startKey, endKey, icon, lane, calendar }
- *
- * Currently generates 2–3 random demo trips.
- * Replace this function's body with real Google Calendar / HA calendar
- * integration later — the rest of the card consumes the same shape.
- */
-function fetchTravelData(gridStart, gridEnd) {
-  const totalDays = Math.round((gridEnd - gridStart) / 86400000) + 1;
-  const midDay = Math.floor(totalDays / 2);
-  const travelCount = randInt(2, 3);
-  const travels = [];
-
-  const zoneStart = Math.max(0, midDay - 7);
-  const zoneEnd = Math.min(totalDays - 1, midDay + 7);
-
-  // First trip: anchored near the start of the zone
-  const dur1 = randInt(3, Math.min(8, zoneEnd - zoneStart + 1));
-  const off1 = randInt(zoneStart, Math.max(zoneStart, zoneStart + 3));
-  const s1 = addDays(gridStart, off1);
-  const e1 = addDays(gridStart, off1 + dur1 - 1);
-  travels.push({
-    start: s1, end: e1,
-    startKey: dateKey(s1), endKey: dateKey(e1),
-    icon: TRAVEL_ICONS[randInt(0, TRAVEL_ICONS.length - 1)],
-    lane: 0,
-    calendar: "calendar_0",
-  });
-
-  // Second trip: guaranteed to overlap with the first
-  const overlapStart = randInt(off1 + 1, off1 + dur1 - 1); // starts during trip 1
-  const dur2 = randInt(2, Math.min(6, zoneEnd - overlapStart + 1));
-  const s2 = addDays(gridStart, overlapStart);
-  const e2 = addDays(gridStart, overlapStart + dur2 - 1);
-  travels.push({
-    start: s2, end: e2,
-    startKey: dateKey(s2), endKey: dateKey(e2),
-    icon: TRAVEL_ICONS[randInt(0, TRAVEL_ICONS.length - 1)],
-    lane: 1,
-    calendar: "calendar_1",
-  });
-
-  // Optional third trip
-  if (travelCount >= 3) {
-    const t2End = overlapStart + dur2 - 1;
-    const off3 = randInt(
-      Math.max(off1 + 1, t2End - 2),
-      Math.min(t2End + 2, zoneEnd - 2)
-    );
-    if (off3 >= 0 && off3 + 2 <= totalDays) {
-      const dur3 = randInt(2, Math.min(5, totalDays - off3));
-      const s3 = addDays(gridStart, off3);
-      const e3 = addDays(gridStart, off3 + dur3 - 1);
-      travels.push({
-        start: s3, end: e3,
-        startKey: dateKey(s3), endKey: dateKey(e3),
-        icon: TRAVEL_ICONS[randInt(0, TRAVEL_ICONS.length - 1)],
-        lane: 2,
-        calendar: "calendar_2",
-      });
+function calendarItems(rows, first, last, showLocation) {
+  const events = [], spans = [], lanes = [];
+  const ordered = rows.map(row => ({ row, from: calendarDate(row?.start), until: calendarDate(row?.end) }))
+    .filter(item => item.from).sort((a,b) => a.from - b.from);
+  for (const { row, from, until } of ordered) {
+    const start = new Date(from);
+    start.setHours(0, 0, 0, 0);
+    const end = new Date(until && until > from ? until.getTime() - 1 : from);
+    end.setHours(0, 0, 0, 0);
+    if (end < first || start > last) continue;
+    const title = row.summary || "Calendar event";
+    const allDay = !!row.start?.date || /^\d{4}-\d{2}-\d{2}$/.test(row.start);
+    if (end > start) {
+      let lane = lanes.findIndex(value => value < start);
+      if (lane < 0) lane = lanes.length;
+      lanes[lane] = end;
+      spans.push({ start, end, startKey: dateKey(start), endKey: dateKey(end), title, lane });
     }
+    const date = new Date(Math.max(start, first));
+    events.push({ key: dateKey(date), date, end, title, location: showLocation ? row.location : "",
+      time: allDay ? "All day" : from.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      calendar: 0 });
   }
-
-  return travels;
-}
-
-/**
- * Fetch calendar event data for the visible date range.
- *
- * Returns an array of event objects:
- *   { key: "YYYY-MM-DD", date: Date, title: string, location: string,
- *     time: string, color: string, calendar: number }
- *
- * Currently generates demo events across the grid.
- * Replace with real HA calendar integration later.
- */
-function fetchEventData(gridStart, gridEnd) {
-  const events = [];
-  const totalDays = Math.round((gridEnd - gridStart) / 86400000) + 1;
-  const titles = [
-    "Team standup", "Dentist appt", "Lunch w/ Sam",
-    "Design review", "Grocery run", "1:1 with manager",
-    "Book club", "Yoga class", "Sprint retro",
-    "Date night", "Haircut", "Oil change",
-  ];
-  const locations = [
-    "Google Meet", "Clinic on Main St", "Cafe Nero",
-    "Zoom", "Whole Foods", "Office 3B",
-    "Library", "Downtown Studio", "Conf Room A",
-    "Osteria Roma", "Hair Lab", "AutoZone",
-  ];
-  const times = [
-    "9:00", "9:30", "10:00", "10:30", "11:00", "11:30",
-    "12:00", "13:00", "14:00", "15:00", "16:00", "17:00",
-  ];
-  const colors = [
-    "#89b4fa", // blue
-    "#f5c2e7", // pink
-    "#a6e3a1", // green
-    "#fab387", // peach
-    "#cba6f7", // mauve
-    "#f9e2af", // yellow
-  ];
-
-  // Realistic spread: 8–12 events scattered across the grid
-  const count = randInt(8, 12);
-  const usedDays = new Set();
-  for (let i = 0; i < count; i++) {
-    let off;
-    do { off = randInt(0, totalDays - 1); } while (usedDays.has(off) && usedDays.size < totalDays - 5);
-    usedDays.add(off);
-    const d = addDays(gridStart, off);
-    events.push({
-      key: dateKey(d),
-      date: d,
-      title: titles[i % titles.length],
-      location: locations[i % locations.length],
-      time: times[randInt(0, times.length - 1)],
-      color: colors[i % colors.length],
-      calendar: i % 3,
-    });
-  }
-
-  // Add 1–2 extra events on 2 existing days to create mild stacking
-  const occupied = [...usedDays];
-  for (let i = 0; i < 2 && occupied.length > 0; i++) {
-    const off = occupied[randInt(0, occupied.length - 1)];
-    const d = addDays(gridStart, off);
-    events.push({
-      key: dateKey(d),
-      date: d,
-      title: titles[randInt(0, titles.length - 1)],
-      location: locations[randInt(0, locations.length - 1)],
-      time: times[randInt(0, times.length - 1)],
-      color: colors[randInt(0, colors.length - 1)],
-      calendar: randInt(0, 2),
-    });
-  }
-
-  return events;
+  return { events, spans };
 }
 
 /**
@@ -239,19 +86,21 @@ function buildEventMap(events) {
 
 /* ─── Card definition ──────────────────────────────────────────────── */
 
-customElements.define(
+if (!customElements.get("jelly-agenda-card")) customElements.define(
   "jelly-agenda-card",
   class JellyAgendaCard extends JellyCardBase {
 
     static minUnits = 4;
 
     static get cardTag() { return "jelly-agenda-card"; }
-    static get cardDomains() { return null; }
+    static get cardDomains() { return ["calendar"]; }
 
     static get editorSchema() {
       return {
         schema: [
           { name: "name", selector: { text: {} } },
+          { name: "entity", selector: { entity: { domain: ["calendar"] } } },
+          { name: "show_location", selector: { boolean: {} } },
           { name: "weeks", selector: { select: { mode: "dropdown", options: [
             { value: "3", label: "3 weeks" },
             { value: "4", label: "4 weeks" },
@@ -260,7 +109,9 @@ customElements.define(
           { name: "show_agenda", selector: { boolean: {} } },
         ],
         labels: {
-          name: "Title Prefix (optional)",
+          name: "Title prefix (optional)",
+          entity: "Calendar (optional)",
+          show_location: "Show event locations",
           weeks: "Weeks to display",
           show_agenda: "Show Agenda List",
         },
@@ -277,7 +128,8 @@ customElements.define(
 
     /** Entity is NOT required. */
     async setConfig(config) {
-      this.config = config || {};
+      this.config = { weeks: "4", show_agenda: true, show_location: false, ...config };
+      this._lastRangeKey = null;
       await this._ensureAssets();
       this._applyCardDimensions();
       this.render?.();
@@ -290,10 +142,46 @@ customElements.define(
       this.$weeks = this.qs(".weeks");
       this.$agenda = this.qs(".agenda");
       this.$card = this.qs(".card");
-      this._travelData = null;
+      this._travelData = [];
+      this._eventData = [];
       this._lastRangeKey = null;
       this._popover = null;
+      if (this.isConnected && !this._calendarTimer && !this.isEditorPreview()) {
+        this._calendarTimer = setInterval(() => this.render(), 60000);
+      }
       this.render();
+    }
+
+    disconnectedCallback() {
+      clearInterval(this._calendarTimer);
+      this._calendarTimer = null;
+      this._dismissPopover();
+      this._request = null;
+      super.disconnectedCallback();
+    }
+
+    _loadCalendar(entity, start, end) {
+      const request = this._request = {};
+      const query = new URLSearchParams({ start: start.toISOString(), end: addDays(end, 1).toISOString() });
+      this._message = "Loading calendar…";
+      Promise.resolve().then(() => {
+        if (request !== this._request || !this.isConnected || this.isEditorPreview()) return;
+        return this.hass.callApi("GET", "calendars/" + encodeURIComponent(entity) + "?" + query);
+      }).then(rows => {
+        if (request !== this._request) return;
+        if (!Array.isArray(rows)) throw new Error("Calendar unavailable");
+        const { events, spans } = calendarItems(rows, start, end, this.config.show_location);
+        this._eventData = events;
+        this._travelData = spans;
+        this._message = "";
+      }).catch(() => {
+        if (request === this._request) this._message = "Calendar unavailable";
+      }).finally(() => {
+        if (request === this._request) {
+          this._request = null;
+          this._paintGrid();
+        }
+      });
     }
 
     /* ────────────────────────────────── */
@@ -338,8 +226,9 @@ customElements.define(
     _buildTravelMap(travels) {
       const map = new Map(); // dateKey → [{ lane, role, icon }]
       for (const t of travels) {
-        let cur = new Date(t.start);
-        while (cur <= t.end) {
+        if (t.lane >= LANE_ACCENTS.length) continue;
+        let cur = new Date(Math.max(t.start, this._gridStart));
+        while (cur <= t.end && cur <= this._gridEnd) {
           const k = dateKey(cur);
           if (!map.has(k)) map.set(k, []);
           let role = "mid";
@@ -358,29 +247,35 @@ customElements.define(
 
     render() {
       if (!this.$weeks || !this.$monthLabel) return;
+      const weeks = Math.max(3, Math.min(5, parseInt(this.config.weeks, 10) || 4));
+      const start = this._computeGridStart();
+      const entity = this.config.entity;
+      const state = this.stateObj();
+      const preview = !this.isConnected || this.isEditorPreview();
+      const ready = !preview && /^calendar\.[a-z0-9_]+$/.test(entity) && state &&
+        !["unavailable", "unknown"].includes(state.state) && this.hass?.callApi;
+      const key = JSON.stringify([dateKey(new Date()), weeks, entity, state?.last_updated, !!ready,
+        this.hass?.user?.id, preview, Math.floor(Date.now()/900000)]);
+      if (this._lastRangeKey === key) return;
+      this._lastRangeKey = key;
+      this._gridStart = start;
+      this._gridEnd = addDays(start, weeks * 7 - 1);
+      this._weeksCount = weeks;
+      this._request = null;
+      this._travelData = [];
+      this._eventData = [];
+      this._message = !entity ? "Choose a calendar to show events"
+        : preview ? "Events appear on the dashboard" : "Calendar unavailable";
+      if (ready) this._loadCalendar(entity, start, this._gridEnd);
+      this._paintGrid();
+    }
+
+    _paintGrid() {
       this._dismissPopover();
-
-      const numWeeks = Math.max(3, Math.min(5, parseInt(this.config.weeks, 10) || 4));
+      const numWeeks = this._weeksCount;
       const totalDays = numWeeks * 7;
-
-      const gridStart = this._computeGridStart();
-      const gridEnd = addDays(gridStart, totalDays - 1);
-      const days = this._buildDays(gridStart, totalDays);
-
-      // Fetch / regenerate travel data when range changes
-      const rangeKey = dateKey(gridStart);
-      if (rangeKey !== this._lastRangeKey) {
-        this._lastRangeKey = rangeKey;
-        this._travelData = fetchTravelData(gridStart, gridEnd);
-      }
-      const travels = this._travelData;
-      const travelMap = this._buildTravelMap(travels);
-
-      // Event data
-      if (!this._eventData || rangeKey !== this._lastEventKey) {
-        this._lastEventKey = rangeKey;
-        this._eventData = fetchEventData(gridStart, gridEnd);
-      }
+      const days = this._buildDays(this._gridStart, totalDays);
+      const travelMap = this._buildTravelMap(this._travelData);
       const eventMap = buildEventMap(this._eventData);
 
       // Month label — optional prefix
@@ -442,7 +337,7 @@ customElements.define(
         this.$weeks.appendChild(weekRow);
 
         // Draw travel lines after layout settles
-        this._drawTravelLines(weekRow, svg, weekDays, travelMap);
+        if (travelMap.size) this._drawTravelLines(weekRow, svg, weekDays, travelMap);
       }
 
       // Render agenda list
@@ -477,7 +372,7 @@ customElements.define(
             if (!lanesInRow.has(e.lane)) lanesInRow.set(e.lane, []);
             const spans = lanesInRow.get(e.lane);
             const last = spans[spans.length - 1];
-            if (last && last.endCol === col - 1) {
+            if (last && last.endCol === col - 1 && e.role !== "start") {
               last.endCol = col;
               last.endRole = e.role;
             } else {
@@ -538,12 +433,12 @@ customElements.define(
 
             // Start icon (takeoff) — right side of cell
             if (hasStartIcon) {
-              this._addTravelIcon(weekRow, rowRect, startCx, y, "mdi:airplane-takeoff", lane);
+              this._addTravelIcon(weekRow, rowRect, startCx, y, "mdi:calendar-start", lane);
             }
 
             // End icon (landing) — left side of cell
             if (hasEndIcon) {
-              this._addTravelIcon(weekRow, rowRect, endCx, y, "mdi:airplane-landing", lane);
+              this._addTravelIcon(weekRow, rowRect, endCx, y, "mdi:calendar-end", lane);
             }
           }
         }
@@ -600,7 +495,7 @@ customElements.define(
       });
 
       // Gather single-day events on this date
-      const events = (this._eventData || []).filter(e => e.key === day.key)
+      const events = (this._eventData || []).filter(e => e.key === day.key && e.end.getTime() === e.date.getTime())
         .sort((a, b) => (a.time || "").localeCompare(b.time || ""));
 
       // Build popover
@@ -634,11 +529,10 @@ customElements.define(
           const label = document.createElement("span");
           label.className = "agenda-label";
           const sd = t.start, ed = t.end;
-          label.textContent = `${MONTHS[sd.getMonth()]} ${sd.getDate()} – ${MONTHS[ed.getMonth()]} ${ed.getDate()}`;
+          label.textContent = t.title;
           const loc = document.createElement("span");
           loc.className = "agenda-location";
-          const dur = Math.round((ed - sd) / 86400000) + 1;
-          loc.textContent = `${dur} days`;
+          loc.textContent = `${MONTHS[sd.getMonth()]} ${sd.getDate()} – ${MONTHS[ed.getMonth()]} ${ed.getDate()}`;
           info.appendChild(label);
           info.appendChild(loc);
           item.appendChild(info);
@@ -682,7 +576,7 @@ customElements.define(
       if (!hasContent) {
         const empty = document.createElement("div");
         empty.className = "agenda-empty";
-        empty.textContent = "No events";
+        empty.textContent = this._message || "No events";
         pop.appendChild(empty);
       }
 
@@ -751,7 +645,7 @@ customElements.define(
 
       // Filter & sort events from today onward
       const upcoming = events
-        .filter(e => e.date >= today && e.date < twoWeeksEnd)
+        .filter(e => e.end >= today && e.date < twoWeeksEnd)
         .sort((a, b) => a.date - b.date || (a.time || "").localeCompare(b.time || ""));
 
       const thisWeek = upcoming.filter(e => e.date < weekEnd);
@@ -782,7 +676,7 @@ customElements.define(
         const dateEl = document.createElement("span");
         dateEl.className = "agenda-date";
         const dayStr = DAYS_SHORT[ev.date.getDay()];
-        dateEl.textContent = `${dayStr} ${ev.date.getDate()}`;
+        dateEl.textContent = ev.date < today ? "Ongoing" : `${dayStr} ${ev.date.getDate()}`;
 
         item.appendChild(info);
         item.appendChild(dateEl);
@@ -816,9 +710,11 @@ customElements.define(
       if (thisWeek.length === 0 && nextWeek.length === 0) {
         const empty = document.createElement("div");
         empty.className = "agenda-empty";
-        empty.textContent = "No upcoming events";
+        empty.textContent = this._message || "No upcoming events";
         this.$agenda.appendChild(empty);
       }
     }
   }
 );
+
+registerCard("jelly-agenda-card", "Jelly Agenda Card", "Calendar grid with events from a Home Assistant calendar");

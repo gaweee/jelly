@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 import { getClimateStatusText } from "../utils/status-utils.js";
 
@@ -5,7 +6,7 @@ import { getClimateStatusText } from "../utils/status-utils.js";
  * HVAC Card — temperature control with scrollable rail, SVG notch overlay,
  * and HA mdi icon. Visual language follows the Jelly rail prototype (test.html).
  */
-customElements.define(
+if (!customElements.get("jelly-hvac-card")) customElements.define(
   "jelly-hvac-card",
   class JellyHvacCard extends JellyCardBase {
     // Temperature range constants
@@ -434,3 +435,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-hvac-card", "Jelly HVAC Card", "Beautiful temperature control with interactive slider");

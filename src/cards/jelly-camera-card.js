@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 import JellyCameraDialog from "./jelly-camera-dialog.js";
 
@@ -6,7 +7,7 @@ import JellyCameraDialog from "./jelly-camera-dialog.js";
  * Displays the camera entity's still image as a full-bleed background,
  * a recording indicator pill, and a Live View button for the HA more-info dialog.
  */
-customElements.define(
+if (!customElements.get("jelly-camera-card")) customElements.define(
   "jelly-camera-card",
   class JellyCameraCard extends JellyCardBase {
 
@@ -108,7 +109,14 @@ customElements.define(
       this.$label.textContent =
         this.config.name || entity.attributes.friendly_name || this.config.entity;
 
-      // Fetch the still image
+      if (this.isEditorPreview()) {
+        this._stopRefresh();
+        this.$image.removeAttribute("src");
+        return;
+      }
+      const key = [this.config.entity, this._getIntervalMs(), entity.attributes.access_token].join("|");
+      if (this._refreshTimer && this._refreshKey === key) return;
+      this._refreshKey = key;
       this._refreshImage();
       this._ensureRefreshTimer();
     }
@@ -116,7 +124,7 @@ customElements.define(
     /* ---- Image refresh ---- */
 
     _refreshImage() {
-      if (!this.hass || !this.config?.entity) return;
+      if (!this.hass || !this.config?.entity || this.isEditorPreview()) return;
 
       const entity = this.stateObj();
       if (!entity || entity.state === "unavailable") return;
@@ -132,6 +140,7 @@ customElements.define(
         // Use a temporary Image to avoid showing a blank frame while loading
         const img = new Image();
         img.onload = () => {
+          if (this._lastUrl !== url || !this.isConnected) return;
           if (this.$image) {
             this.$image.src = url;
           }
@@ -180,7 +189,7 @@ customElements.define(
     /* ---- Actions ---- */
 
     _openLiveView() {
-      if (!this.config?.entity) return;
+      if (!this.config?.entity || this.isEditorPreview()) return;
 
       const entity = this.stateObj();
       const title =
@@ -201,3 +210,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-camera-card", "Jelly Camera Card", "Live camera still-image viewer with periodic refresh and full-screen live view");

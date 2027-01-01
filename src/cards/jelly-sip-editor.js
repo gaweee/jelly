@@ -1,15 +1,5 @@
-/**
- * Jelly SIP Card — Editor
- *
- * Thin subclass of JellyEntriesEditor. Declares the schema
- * for SIP intercom entries (name + icon). To add fields later
- * (e.g. SIP URL), just extend entrySchema and _defaultEntry().
- *
- * Config shape:
- *   { name: "Intercom", entries: [{ name, icon, url }, …] }
- *
- * The `url` field accepts any URI the device can open — e.g.
- *   intent:sip:1002@192.168.1.100#Intent;scheme=sip;package=org.linphone;end
+/** Set a device-specific SIP, SIPS, tel, Android intent or HTTP(S) URL.
+ * A named entry without a URL only emits the jelly-sip-dial event.
  */
 import { JellyManagedEntriesEditor } from "../utils/managed-entries-editor.js";
 
@@ -27,7 +17,7 @@ class JellySipEditor extends JellyManagedEntriesEditor {
     return [
       { key: 'name', label: 'Name', type: 'text' },
       { key: 'icon', label: 'Icon', type: 'icon' },
-      { key: 'url',  label: 'Dial URL (e.g. intent:sip:…)', type: 'text' },
+      { key: 'url',  label: 'Dial URL (SIP, tel, intent or HTTP/S)', type: 'text' },
     ];
   }
 
@@ -36,6 +26,6 @@ class JellySipEditor extends JellyManagedEntriesEditor {
   }
 }
 
-customElements.define("jelly-sip-editor", JellySipEditor);
+if (!customElements.get("jelly-sip-editor")) customElements.define("jelly-sip-editor", JellySipEditor);
 
 export default JellySipEditor;

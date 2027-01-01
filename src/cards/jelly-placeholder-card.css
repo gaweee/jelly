@@ -1,0 +1,59 @@
+/* ───────────────────────────────────────────
+   Container name
+   ─────────────────────────────────────────── */
+ha-card {
+  container-name: placeholder-card;
+}
+
+/* ───────────────────────────────────────────
+   Card shell — dashed inset so it never reads as a real card
+   ─────────────────────────────────────────── */
+.card {
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.card::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  border: 1.5px dashed color-mix(in srgb, var(--jelly-text-2) 35%, transparent);
+  border-radius: calc(var(--jelly-radius) - 4px);
+  pointer-events: none;
+}
+
+.ph-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  text-align: center;
+}
+
+.ph-icon {
+  --mdc-icon-size: 28px;
+  color: var(--jelly-text-2);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.ph-text {
+  color: var(--jelly-text-2);
+  opacity: 0.8;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@container placeholder-card (max-height: 90px) {
+  .ph-icon { display: none !important; }
+  .ph-text { -webkit-line-clamp: 2; }
+}

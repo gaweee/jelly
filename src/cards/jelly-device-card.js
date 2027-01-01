@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 import { computeStatus } from "../utils/status-utils.js";
 import { executeShortcut } from "../utils/automation-utils.js";
@@ -6,7 +7,7 @@ import { executeShortcut } from "../utils/automation-utils.js";
  * Device Card - Displays a device with image, toggle, status, and up to 4 action shortcuts
  * Supports responsive layouts and device-agnostic status computation
  */
-customElements.define(
+if (!customElements.get("jelly-device-card")) customElements.define(
   "jelly-device-card",
   class JellyDeviceCard extends JellyCardBase {
     // Constants
@@ -183,17 +184,18 @@ customElements.define(
       }
 
       if (shortcuts.length > 0) {
-        this.$shortcuts.innerHTML = shortcuts.map((shortcut) => {
-          const displayName = shortcut.name || 'Action';
-          const displayIcon = shortcut.icon || 'mdi:gesture-tap';
-          
-          return `
-            <button class="shortcut" data-index="${shortcut.index}">
-              <ha-icon icon="${displayIcon}"></ha-icon>
-              <span class="t-label">${displayName}</span>
-            </button>
-          `;
-        }).join('');
+        this.$shortcuts.replaceChildren(...shortcuts.map(shortcut => {
+          const button = document.createElement("button");
+          button.className = "shortcut";
+          button.dataset.index = shortcut.index;
+          const icon = document.createElement("ha-icon");
+          icon.setAttribute("icon", shortcut.icon || "mdi:gesture-tap");
+          const label = document.createElement("span");
+          label.className = "t-label";
+          label.textContent = shortcut.name || "Action";
+          button.append(icon, label);
+          return button;
+        }));
         this.$shortcuts.style.display = "grid";
 
         shortcuts.forEach((shortcut) => {
@@ -205,7 +207,7 @@ customElements.define(
             btn.addEventListener("pointerup", stopBubbling);
             btn.addEventListener("click", (e) => {
               stopBubbling(e);
-              this._executeShortcut(shortcut);
+              if (!this.isEditorPreview()) this._executeShortcut(shortcut);
             });
           }
         });
@@ -260,3 +262,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-device-card", "Jelly Device Card", "Device card with custom image, toggle, and helper button shortcuts");

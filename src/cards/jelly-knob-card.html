@@ -1,6 +1,14 @@
 <ha-card>
-  <div class="card">
+  <div class="flip">
+  <div class="card front-face">
     <div class="toggle"><div class="toggle-knob"></div></div>
+
+    <!-- Opt-in fan pill (fan_entity): tap toggles, long-press flips -->
+    <button class="fan-pill" aria-label="Fan">
+      <ha-icon class="fan-pill-icon spin" icon="mdi:fan"></ha-icon>
+      <span class="fan-pill-label t-micro"></span>
+      <span class="fan-pill-hold"></span>
+    </button>
 
     <div class="knob-section">
       <ha-icon class="prefix-icon"></ha-icon>
@@ -8,6 +16,7 @@
         <svg class="knob-svg" viewBox="0 0 260 260">
           <path class="knob-outer-arc" stroke-width="1" fill="none" />
           <g class="knob-spokes"></g>
+          <circle class="knob-room-marker" r="4" />
           <polygon class="knob-pointer" />
         </svg>
         <div class="knob-label">
@@ -30,5 +39,24 @@
     <div class="shortcuts" style="display: none;">
       <!-- Shortcuts injected dynamically -->
     </div>
+  </div>
+
+  <!-- Opt-in fan back face (only shown when fan_entity is set) -->
+  <div class="card back-face" data-state="off" aria-hidden="true">
+    <div class="toggle fan-toggle"><div class="toggle-knob"></div></div>
+    <div class="back-header">
+      <button class="back-btn" aria-label="Back"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+      <div class="info">
+        <div class="title back-title t-h2"></div>
+        <div class="status back-status t-label"></div>
+      </div>
+    </div>
+    <div class="back-fan">
+      <ha-icon class="back-fan-icon spin" icon="mdi:fan"></ha-icon>
+      <div class="back-speed t-label"></div>
+    </div>
+    <div class="fan-segments"></div>
+    <div class="fan-scenes"></div>
+  </div>
   </div>
 </ha-card>

@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 
 /**
@@ -6,10 +7,7 @@ import JellyCardBase from "../jelly-base.js";
  * Follows generic card sizing contract: HA grid owns height.
  */
 
-const DAYS_FULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-customElements.define(
+if (!customElements.get("jelly-clock-card")) customElements.define(
   "jelly-clock-card",
   class JellyClockCard extends JellyCardBase {
 
@@ -27,16 +25,25 @@ customElements.define(
       return {
         schema: [
           { name: "show_time", selector: { boolean: {} } },
+          { name: "time_format", selector: { select: { mode: "dropdown", options: [
+            { value: "24", label: "24-hour" }, { value: "12", label: "12-hour" },
+            { value: "locale", label: "Local convention" },
+          ] } } },
+          { name: "time_zone", selector: { text: {} } },
+          { name: "subtitle", selector: { text: {} } },
           { name: "invert", selector: { boolean: {} } },
           {
             name: "text_entity",
-            selector: { entity: { domain: ["input_text"] } }
+            selector: { entity: { domain: ["input_text", "sensor", "text"] } }
           }
         ],
         labels: {
           show_time: "Show Time",
+          time_format: "Time format",
+          time_zone: "Time zone (e.g. Europe/Paris, blank uses this device)",
+          subtitle: "Subtitle or fallback text",
           invert: "Invert Colors",
-          text_entity: "Subtitle Text Entity (input_text helper)"
+          text_entity: "Subtitle entity (optional)"
         }
       };
     }
@@ -46,7 +53,7 @@ customElements.define(
     }
 
     static getStubConfig() {
-      return { type: "custom:jelly-clock-card", show_time: true };
+      return { type: "custom:jelly-clock-card", show_time: true, time_format: "24" };
     }
 
     getLayoutOptions() {
@@ -74,7 +81,7 @@ customElements.define(
       this.$date = this.qs(".date");
       this.$day = this.qs(".day");
       this.$subtitle = this.qs(".subtitle");
-      this._startClock();
+      if (this.isConnected) this._startClock();
     }
 
     _startClock() {
@@ -90,29 +97,36 @@ customElements.define(
 
       const now = new Date();
 
-      // Time
-      if (this.config?.show_time !== false) {
-        const h = String(now.getHours()).padStart(2, "0");
-        const m = String(now.getMinutes()).padStart(2, "0");
-        this.$time.textContent = `${h}:${m}`;
-        this.$time.classList.remove("hidden");
-      } else {
-        this.$time.classList.add("hidden");
+      const config = this.config || {};
+      const locale = this._hass?.locale?.language || this._hass?.language || "en-GB";
+      const zone = config.time_zone?.trim() || undefined;
+      const key = JSON.stringify([locale, zone, config.time_format]);
+      if (key !== this._formatKey) {
+        const build = (language, timeZone) => {
+          const format = options => new Intl.DateTimeFormat(language, { timeZone, ...options });
+          const hourCycle = config.time_format === "12" ? "h12" : config.time_format === "locale" ? undefined : "h23";
+          return {
+            time: format({ hour: "2-digit", minute: "2-digit", hourCycle }),
+            date: format({ day: "numeric", month: "short" }),
+            day: format({ weekday: "long" }),
+          };
+        };
+        try {
+          this._formats = build(locale, zone);
+          this._invalidZone = false;
+        } catch {
+          this._formats = build("en-GB", undefined);
+          this._invalidZone = true;
+        }
+        this._formatKey = key;
       }
-
-      // Date
-      const dateStr = `${now.getDate()} ${MONTHS[now.getMonth()]}`;
-      this.$date.textContent = dateStr;
-
-      // Day
-      this.$day.textContent = DAYS_FULL[now.getDay()];
-
-      // Subtitle
-      const textEntity = this.config?.text_entity;
-      const subtitleText = textEntity && this._hass?.states?.[textEntity]
-        ? this._hass.states[textEntity].state || ""
-        : "";
-      this.$subtitle.textContent = subtitleText;
+      this.$time.textContent = this._formats.time.format(now);
+      this.$time.classList.toggle("hidden", config.show_time === false);
+      this.$date.textContent = this._formats.date.format(now);
+      this.$day.textContent = this._formats.day.format(now);
+      const text = this._hass?.states?.[config.text_entity]?.state;
+      this.$subtitle.textContent = this._invalidZone ? "Check time zone or language"
+        : text && !["unknown", "unavailable"].includes(text) ? text : config.subtitle || "";
     }
 
     disconnectedCallback() {
@@ -124,3 +138,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-clock-card", "Jelly Clock Card", "1\u00d71 tile showing current time, date, and day of week");

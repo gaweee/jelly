@@ -1,3 +1,5 @@
+import { registerCard } from "../register.js";
+import "./jelly-group-toggle-editor.js";
 import JellyCardBase from "../jelly-base.js";
 import { computeStatus, domainIcon } from "../utils/status-utils.js";
 
@@ -5,8 +7,23 @@ import { computeStatus, domainIcon } from "../utils/status-utils.js";
  * Group Toggle Card — shows a group entity with master toggle and
  * a dense list of member entity toggles underneath.
  * Entity must be a group of toggle-type entities.
+ *
+ * Opt-in options (defaults keep the original behaviour):
+ *   entities            — rows to show instead of the group's members:
+ *                         ["switch.a", { entity: "switch.b", name: "B", icon: "mdi:x" }]
+ *                         With `entities`, `entity` becomes optional; the master
+ *                         toggle then acts on the listed rows.
+ *   exclude_from_master — entity ids shown as rows but never switched by the
+ *                         master toggle and not counted in the status line
+ *                         (e.g. a water heater next to lights).
+ *   member_overrides    — { "light.x": { name, icon } } label/icon overrides for
+ *                         members discovered from group.attributes.entity_id.
+ *   dense               — tighter header and rows for short grid tiles.
+ *
+ * Members come only from HA's group.attributes.entity_id (never inferred from
+ * names). If HA exposes none, list rows explicitly in `entities`.
  */
-customElements.define(
+if (!customElements.get("jelly-group-toggle-card")) customElements.define(
   "jelly-group-toggle-card",
   class JellyGroupToggleCard extends JellyCardBase {
 
@@ -19,47 +36,26 @@ customElements.define(
 
     /** @returns {string[]} Preferred entity domains for entity picker */
     static get cardDomains() {
-      return ["group", "light", "switch", "fan", "cover", "input_boolean"];
+      return ["group", "light", "switch", "fan", "input_boolean"];
     }
 
-    /**
-     * Editor schema — group entity + configurable icon
-     * @returns {Object} Schema and labels for ha-form
-     */
-    static get editorSchema() {
-      return {
-        schema: [
-          {
-            name: "entity",
-            selector: {
-              entity: {
-                domain: ["group", "light", "switch", "fan", "cover", "input_boolean"]
-              }
-            }
-          },
-          {
-            name: "name",
-            selector: { text: {} }
-          },
-          {
-            name: "icon",
-            selector: { icon: {} }
-          }
-        ],
-        labels: {
-          entity: "Group Entity",
-          name: "Display Name (optional)",
-          icon: "Icon (optional)"
-        }
-      };
+    /** Group, explicit rows, and the empty editor draft are valid configurations. */
+    async setConfig(config) {
+      if (!config) throw new Error("Jelly: config is required");
+      this.config = config;
+      await this._ensureAssets();
+      this._applyCardDimensions();
+      this.render?.();
     }
 
     static async getConfigElement() {
-      return await JellyCardBase.getConfigElement.call(this);
+      return document.createElement("jelly-group-toggle-editor");
     }
 
     static getStubConfig(hass) {
-      return JellyCardBase.getStubConfig.call(this, hass);
+      const entity = Object.values(hass?.states || {}).find(s =>
+        this.cardDomains.includes(s?.entity_id?.split(".")[0]) && Array.isArray(s.attributes?.entity_id) && s.attributes.entity_id.length);
+      return {type:"custom:jelly-group-toggle-card",entity:entity?.entity_id || ""};
     }
 
     /**
@@ -71,12 +67,13 @@ customElements.define(
       this.$icon = this.qs(".entity-icon");
       this.$title = this.qs(".title");
       this.$status = this.qs(".status");
-      this.$masterToggle = this.qs(".master-toggle");
       this.$memberList = this.qs(".member-list");
       this.$treeTrunk = this.qs(".tree-trunk");
 
-      this.bindInteractions(this.$masterToggle, {
-        onTap: () => this._handleMasterToggle()
+      this.bindInteractions(this.qs(".header"), {
+        doubleTime: 400,
+        directTapSelector: ".master-toggle",
+        onDoubleTap: () => this._handleMasterToggle()
       });
     }
 
@@ -86,38 +83,59 @@ customElements.define(
     render() {
       if (!this.hass || !this.config || !this.$card) return;
 
-      const group = this.stateObj();
-      if (!group) {
-        this.$title.textContent = "Entity not found";
-        this.$status.textContent = this.config.entity;
+      const group = this.config.entity ? this.stateObj() : null;
+      const hasRows = this._hasExplicitRows();
+      if (!group && !hasRows) {
+        this._renderMembers([]);
+        this.$title.textContent = this.config.name || "Group";
+        this.$status.textContent = this.config.entity ? "Group missing" : "Choose a group or add rows";
         this.$card.setAttribute("data-state", "unavailable");
         return;
       }
 
-      const isOn = group.state === "on";
+      const masterIds = this._masterIds(group);
+      this.$card.setAttribute("data-dense", this.config.dense ? "true" : "false");
+
+      const isOn = this._usesGroupToggle(group)
+        ? group.state === "on"
+        : masterIds.some((id) => this._memberIsOn(id));
       this.$card.setAttribute("data-state", isOn ? "on" : "off");
 
       // Header
       this.$title.textContent =
-        this.config.name || group.attributes.friendly_name || this.config.entity;
+        this.config.name || group?.attributes?.friendly_name || this.config.entity || "Group";
 
       const icon = this.config.icon
-        || group.attributes.icon
+        || group?.attributes?.icon
         || "mdi:lightning-bolt";
       this.$icon.setAttribute("icon", icon);
 
-      // Status line — count of active members
-      const memberIds = group.attributes.entity_id || [];
-      const onCount = memberIds.filter(
+      // Rows: explicit list (opt-in) or the group's members.
+      // Status counts what the master toggle controls.
+      const memberIds = hasRows ? this._rowIds() : this._groupMembers(group);
+      const onCount = masterIds.filter(
         (id) => this._memberIsOn(id)
       ).length;
       this.$status.textContent =
-        onCount === 0
+        !masterIds.length && !memberIds.length
+          ? (group?.state === "on" ? "On" : "Off") + " · no members exposed — add rows in editor"
+          : onCount === 0
           ? "All off"
-          : onCount === memberIds.length
+          : onCount === masterIds.length
             ? "All on"
-            : `${onCount} of ${memberIds.length} on`;
+            : `${onCount} of ${masterIds.length} on`;
 
+      const missing = masterIds.filter(id => {
+        const state = this.stateObj(id)?.state;
+        return !state || state === "unknown" || state === "unavailable";
+      }).length;
+      if (this.config.entity && (!group || ["unavailable", "unknown"].includes(group.state))) {
+        this.$status.textContent = !group ? "Group missing" : group.state === "unknown" ? "Awaiting state" : "Group unavailable";
+        this.$card.dataset.state = "unavailable";
+      } else if (missing) {
+        this.$status.textContent = onCount + " on · " + missing + " unavailable";
+        if (missing === masterIds.length) this.$card.dataset.state = "unavailable";
+      }
       // Render member rows
       this._renderMembers(memberIds);
     }
@@ -200,10 +218,10 @@ customElements.define(
         </div>
       `;
 
-      // Bind toggle tap on the small toggle
-      const toggle = row.querySelector(".member-toggle");
-      const cleanup = this.bindInteractions(toggle, {
-        onTap: () => this._handleMemberToggle(entityId, row)
+      const cleanup = this.bindInteractions(row, {
+        doubleTime: 400,
+        directTapSelector: ".member-toggle",
+        onDoubleTap: () => this._handleMemberToggle(entityId, row)
       });
       this._memberCleanups.push(cleanup);
 
@@ -215,31 +233,30 @@ customElements.define(
      * @param {string} entityId
      */
     _updateMemberRow(entityId) {
-      const row = this.$memberList.querySelector(
-        `[data-entity="${entityId}"]`
-      );
+      const row = [...this.$memberList.querySelectorAll(".member-row")].find(el => el.dataset.entity === entityId);
       if (!row) return;
 
       const entity = this.stateObj(entityId);
-      if (!entity) {
+      if (!entity || ["unknown", "unavailable"].includes(entity.state)) {
         row.setAttribute("data-state", "unavailable");
-        row.querySelector(".member-name").textContent = entityId;
-        row.querySelector(".member-status").textContent = "Unavailable";
+        row.querySelector(".member-name").textContent = this._rowMeta(entityId).name || entity?.attributes?.friendly_name || entityId;
+        row.querySelector(".member-status").textContent = !entity ? "Entity missing" : entity.state === "unknown" ? "Awaiting state" : "Unavailable";
         return;
       }
 
       const isOn = this._memberIsOn(entityId);
       row.setAttribute("data-state", isOn ? "on" : "off");
 
+      const meta = this._rowMeta(entityId);
       row.querySelector(".member-name").textContent =
-        entity.attributes.friendly_name || entityId;
+        meta.name || entity.attributes.friendly_name || entityId;
 
       row.querySelector(".member-status").textContent =
         computeStatus(entity, { maxLength: 24 });
 
       // Set icon from entity attributes or domain default
       const icon =
-        entity.attributes.icon || domainIcon(entityId);
+        meta.icon || entity.attributes.icon || domainIcon(entityId);
       row.querySelector(".member-icon ha-icon").setAttribute("icon", icon);
     }
 
@@ -251,11 +268,77 @@ customElements.define(
       return s && s.state !== "off" && s.state !== "unavailable" && s.state !== "unknown";
     }
 
+    // ─── Opt-in row / master helpers ─────────────────────────────
+
+    _hasExplicitRows() {
+      return this._rows().length > 0;
+    }
+
+    /** Explicit rows normalised to { entity, name, icon }; blank editor rows ignored */
+    _rows() {
+      if (!Array.isArray(this.config?.entities)) return [];
+      return this.config.entities
+        .map((r) => (typeof r === "string" ? { entity: r } : r && typeof r === "object" ? { ...r } : {}))
+        .filter((r) => r.entity);
+    }
+
+    _rowIds() {
+      return this._rows().map((r) => r.entity);
+    }
+
+    /**
+     * Per-row label/icon. Explicit rows carry their own; members discovered
+     * from the group use `member_overrides` ({ "light.x": { name, icon } }).
+     * Names are only overrides — otherwise the live friendly_name is used.
+     */
+    _rowMeta(entityId) {
+      const explicit = this._rows().find((r) => r.entity === entityId);
+      if (explicit) return explicit;
+      const o = this.config?.member_overrides?.[entityId];
+      return o && typeof o === "object" ? o : {};
+    }
+
+    /**
+     * Members HA exposes on the group (group.attributes.entity_id).
+     * Never inferred from entity names; empty when HA exposes none.
+     */
+    _groupMembers(group) {
+      const ids = group?.attributes?.entity_id;
+      return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
+    }
+
+    _excluded() {
+      const ex = this.config?.exclude_from_master;
+      return new Set(Array.isArray(ex) ? ex : ex ? [ex] : []);
+    }
+
+    /**
+     * Entities the master toggle switches: the group's members when a group
+     * entity is configured, otherwise the explicit rows — minus exclusions.
+     */
+    _masterIds(group) {
+      const base = group ? this._groupMembers(group) : this._rowIds();
+      const excluded = this._excluded();
+      return base.filter((id) => !excluded.has(id));
+    }
+
+    /** Original path: toggle the group entity itself (group present, no exclusions). */
+    _usesGroupToggle(group) {
+      return !!group && this._excluded().size === 0;
+    }
+
     /**
      * Master toggle — toggles the group entity.
+     * With exclusions or without a group, switches the master members
+     * explicitly so excluded entities are never touched.
      */
     _handleMasterToggle() {
-      const group = this.stateObj();
+      const group = this.config.entity ? this.stateObj() : null;
+      if (this.config.entity && !group) return;
+      if (!this._usesGroupToggle(group)) {
+        this._handleExplicitMasterToggle(group);
+        return;
+      }
       if (!group || group.state === "unavailable" || group.state === "unknown") return;
 
       const desiredState = group.state === "on" ? "off" : "on";
@@ -269,6 +352,30 @@ customElements.define(
         confirm: (next) => {
           return next?.state === desiredState;
         }
+      });
+    }
+
+    _handleExplicitMasterToggle(group) {
+      if (group && (group.state === "unavailable" || group.state === "unknown")) return;
+      const ids = this._masterIds(group).filter((id) => {
+        const s = this.stateObj(id);
+        return s && s.state !== "unavailable" && s.state !== "unknown";
+      });
+      if (!ids.length) return;
+
+      const anyOn = ids.some((id) => this._memberIsOn(id));
+      const desiredState = anyOn ? "off" : "on";
+      this.callService("homeassistant", anyOn ? "turn_off" : "turn_on", { entity_id: ids });
+
+      this.optimisticToggle({
+        entityId: ids[0],
+        sendToggle: false,
+        desiredState,
+        applyOptimistic: () => {
+          this.$card.setAttribute("data-state", desiredState);
+        },
+        rollback: () => this.render(),
+        confirm: () => ids.every((id) => this._memberIsOn(id) === (desiredState === "on"))
       });
     }
 
@@ -305,3 +412,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-group-toggle-card", "Jelly Group Toggle Card", "Group entity card with master toggle and dense member toggle list");

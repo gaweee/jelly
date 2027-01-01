@@ -14,6 +14,8 @@
  *   "text"   → <ha-textfield>     (fires "change")
  *   "icon"   → <ha-icon-picker>   (fires "value-changed", needs hass)
  *   "entity" → <ha-form> with entity selector (handles lazy-loading, needs hass)
+ *   "boolean", "number" → typed <ha-form> selectors
+ *   "select" → <ha-form> with select selector; descriptor needs options: [{ value, label }]
  *
  * Schema field options:
  *   { key, label, type, domain }  — domain: string[] to filter entity picker
@@ -131,12 +133,19 @@ export class JellyManagedEntriesEditor extends HTMLElement {
   /* ── Lifecycle ── */
 
   setConfig(config) {
-    const json = JSON.stringify(config);
+    const json = JSON.stringify(config || {});
     if (this._configJson === json) return;           // echo-protection
     this._configJson = json;
     this._config = JSON.parse(json);                 // deep clone
     const key = this.constructor.entriesKey;
-    if (!Array.isArray(this._config[key])) this._config[key] = [];
+    const rows = Array.isArray(this._config[key]) ? this._config[key] : [];
+    this._config[key] = rows.map(row => {
+      if (typeof row === 'string') {
+        const field = this.constructor.entrySchema.some(s => s.key === 'entity') ? 'entity' : 'name';
+        return { [field]: row };
+      }
+      return row && typeof row === 'object' ? row : this._defaultEntry();
+    });
     this._render();
   }
 
@@ -167,6 +176,8 @@ export class JellyManagedEntriesEditor extends HTMLElement {
     const { oldIndex, newIndex } = e.detail;
     const key = this.constructor.entriesKey;
     const arr = [...this._config[key]];
+    if (![oldIndex, newIndex].every(i => Number.isInteger(i) && i >= 0 && i < arr.length)
+        || oldIndex === newIndex) return;
     const [moved] = arr.splice(oldIndex, 1);
     arr.splice(newIndex, 0, moved);
     this._config[key] = arr;
@@ -230,6 +241,7 @@ export class JellyManagedEntriesEditor extends HTMLElement {
 
     // Add button
     const addBtn = document.createElement('button');
+    addBtn.type = 'button';
     addBtn.className = 'add-btn';
     addBtn.textContent = '+ Add Entry';
     addBtn.addEventListener('click', () => this._addEntry());
@@ -366,6 +378,53 @@ export class JellyManagedEntriesEditor extends HTMLElement {
         });
         return form;
       }
+      case 'boolean':
+      case 'number': {
+        const name = entryKey || String(prop);
+        const form = document.createElement('ha-form');
+        const boolean = schema.type === 'boolean';
+        const selector = boolean ? { boolean: {} }
+          : { number: { mode: 'box', min: schema.min, step: schema.step } };
+        const current = entryKey ? target[prop]?.[entryKey] : target[prop];
+        form.schema = [{ name, selector }];
+        form.data = { [name]: current ?? (boolean ? false : schema.min) };
+        form.computeLabel = () => schema.label;
+        if (this._hass) form.hass = this._hass;
+        form.addEventListener('value-changed', e => {
+          e.stopPropagation();
+          const value = e.detail?.value?.[name];
+          const row = entryKey ? target[prop] : target;
+          if (value == null || value === '') delete row[name];
+          else if (boolean && typeof value === 'boolean') row[name] = value;
+          else if (!boolean && Number.isInteger(Number(value)) && Number(value) >= schema.min) {
+            row[name] = Number(value);
+          } else return;
+          onChange();
+        });
+        return form;
+      }
+      case 'select': {
+        // Dropdown via ha-form select selector. schema.options: [{ value, label }]
+        const name = entryKey || String(prop);
+        const form = document.createElement('ha-form');
+        form.schema = [{
+          name,
+          selector: { select: { options: schema.options || [], mode: 'dropdown' } },
+        }];
+        form.data = { [name]: entryKey ? (target[prop]?.[entryKey] ?? '') : (target[prop] ?? '') };
+        form.computeLabel = () => schema.label;
+        if (this._hass) form.hass = this._hass;
+        form.addEventListener('value-changed', (e) => {
+          const val = e.detail.value?.[name] ?? '';
+          if (entryKey) {
+            target[prop] = { ...target[prop], [entryKey]: val };
+          } else {
+            target[prop] = val;
+          }
+          onChange();
+        });
+        return form;
+      }
       default:
         return document.createElement('div');
     }
@@ -377,6 +436,7 @@ export class JellyManagedEntriesEditor extends HTMLElement {
     actions.className = 'entry-actions';
     const b = document.createElement('button');
     b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>`;
+    b.type = 'button';
     b.title = 'Remove';
     b.addEventListener('click', () => this._removeEntry(idx));
     actions.appendChild(b);

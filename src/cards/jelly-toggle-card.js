@@ -1,3 +1,4 @@
+import { registerCard } from "../register.js";
 import JellyCardBase from "../jelly-base.js";
 import { computeStatus, domainIcon } from "../utils/status-utils.js";
 
@@ -5,7 +6,7 @@ import { computeStatus, domainIcon } from "../utils/status-utils.js";
  * Toggle Card - 1x1 compact toggle with optional image, name, and status
  * Supports any toggle-type entity (switch, light, fan, input_boolean)
  */
-customElements.define(
+if (!customElements.get("jelly-toggle-card")) customElements.define(
   "jelly-toggle-card",
   class JellyToggleCard extends JellyCardBase {
     /** @returns {string} Card HTML tag name */
@@ -162,3 +163,5 @@ customElements.define(
     }
   }
 );
+
+registerCard("jelly-toggle-card", "Jelly Toggle Card", "Compact 1x1 toggle card with image or icon, name, and status");
