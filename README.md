@@ -153,3 +153,9 @@ The optional yesterday comparison reads the daily sensor at the same local time,
 Choose a light, switch, fan or input boolean. Tap the full tile or press Enter or Space while it has focus. Compact mode limits activation to the switch. The full tile accepts an uploaded image, a media selection or an existing image URL. If the image cannot load, the selected icon or entity icon remains visible. Switching to compact mode keeps the artwork settings for later.
 
 The switch previews the requested state while awaiting confirmation. Repeat taps are ignored until Home Assistant reports the change, rejects the request, loses contact or the four-second wait expires. After failure or timeout the card shows the latest reported state. It never retries automatically.
+
+### TV
+
+Select a media player and optionally set a display name and a device image. The card is read-only. It uses the player's artwork first, then the device image. With neither, the text fills the card. The device image can be uploaded or chosen from Home Assistant media.
+
+Series, episode, app and channel information depend on the integration. Paused and buffering players show the reported position. During playback the card estimates progress from the player's timestamp. If the estimate would reach the end without confirmation, the card labels the last reported position. Streams without a usable duration or position have no timeline.
