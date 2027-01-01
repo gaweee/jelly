@@ -23,5 +23,6 @@ for(const tag of tags){
 // Existing standalone resource URLs must still work without another install.
 await copyFile("dist/cards/jelly-toggle-card.js","dist/cards/jelly-generic-card.js");
 await build({...options,entryPoints:["src/legacy/hvac.js"],outfile:"dist/cards/jelly-hvac-card.js"});
+await build({...options,entryPoints:["src/legacy/placeholder.js"],outfile:"dist/cards/jelly-placeholder-card.js"});
 await writeFile("dist/cards/index.json",JSON.stringify(tags,null,2)+"\n");
 console.log("Built Jelly and",tags.length,"standalone cards");

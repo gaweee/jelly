@@ -24,7 +24,6 @@ A standalone module needs no other Jelly file. Pick one distribution per card to
 | Group Toggle | jelly-group-toggle-card.js | Discover group members or list your own. Exclude individual rows from the master switch. |
 | Image | jelly-image-card.js | Upload, browse media or enter a URL. Choose Card or Naked, fit and alignment. |
 | Knob | jelly-knob-card.js | Choose a dimmer, fan, climate device or number. A second climate entity can share commands. |
-| Placeholder | jelly-placeholder-card.js | Reserve space while a device is being set up. |
 | Printer | jelly-printer-card.js | Choose the connected printer status sensor and an image. |
 | Scene | jelly-scene-card.js | Order scenes or scripts and optionally track the selection in an HA helper. |
 | Sensor Graph | jelly-sensor-graph.js | Select one or two numeric sensors and a history range. Chart.js is bundled. |
@@ -54,6 +53,10 @@ Select an image in the Home Assistant media picker, upload one or enter a URL su
 **Contain** keeps the whole image visible. **Cover** fills the available space and crops the edges. Alignment positions the image when space remains or controls which part stays visible when cropping. **Stretch** fills both dimensions and can distort proportions. Set the height in grid units and add alt text for meaningful images. The dashboard editor previews changes as you make them.
 
 Existing image paths, `borderless` and `fit: fill` still work. A missing file displays “Image unavailable”. Select a working image to replace it.
+
+## Retired Placeholder cards
+
+Remove old Placeholder cards or replace them with the intended widgets. The former standalone URL and tag display a migration notice for existing dashboards. Once all placeholders are gone, you can remove the standalone Placeholder resource.
 
 ## Migrating from HVAC
 

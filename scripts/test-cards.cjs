@@ -14,7 +14,6 @@ const edits={
   'jelly-group-toggle-card':{entity:'group.fixture',name:'Example',dense:true},
   'jelly-image-card':{name:'Example',fit:'contain',position:'right top',card_units:3},
   'jelly-knob-card':{entity:'light.fixture',step:5,reverse:true},
-  'jelly-placeholder-card':{widget:'Example',missing:'Test integration',rows:4},
   'jelly-printer-card':{entity:'sensor.fixture_status'},
   'jelly-scene-card':{name:'Example',entries:{entity:'scene.fixture',name:'Scene',icon:'mdi:lamp'}},
   'jelly-sensor-graph':{entity:'sensor.fixture',entity2:'sensor.aux',range:'7d'},
@@ -109,6 +108,21 @@ async function run(){
     await page.goto('https://cards.invalid/');
     await page.addScriptTag({path:file(),type:'module'});
     assert.deepEqual(await page.evaluate(()=>window.customCards.map(c=>c.type).sort()),tags);
+    assert(!tags.includes('jelly-placeholder-card'));
+    for (const source of [null,'jelly-placeholder-card']) {
+      if (source) {
+        await page.goto('https://cards.invalid/');
+        await page.addScriptTag({path:file(source),type:'module'});
+      }
+      assert(await page.evaluate(()=>{
+        const card=document.createElement('jelly-placeholder-card');
+        card.setConfig({widget:"Camera"});
+        return card.textContent.includes("Camera") && card.textContent.includes("retired")
+          && !(window.customCards||[]).some(c=>c.type==='jelly-placeholder-card');
+      }));
+    }
+    await page.goto('https://cards.invalid/');
+    await page.addScriptTag({path:file(),type:'module'});
     assert(!tags.includes('jelly-hvac-card') && tags.includes('jelly-knob-card'));
     for (const source of [null,'jelly-hvac-card']) {
       if (source) {

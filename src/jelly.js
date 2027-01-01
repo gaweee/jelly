@@ -8,7 +8,7 @@ import "./cards/jelly-group-toggle-card.js";
 import "./legacy/hvac.js";
 import "./cards/jelly-image-card.js";
 import "./cards/jelly-knob-card.js";
-import "./cards/jelly-placeholder-card.js";
+import "./legacy/placeholder.js";
 import "./cards/jelly-printer-card.js";
 import "./cards/jelly-scene-card.js";
 import "./cards/jelly-sensor-graph.js";
