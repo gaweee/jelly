@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const tags=require('../dist/cards/index.json');
+const collection=[...tags,'jelly-pages-card','jelly-layout-card','jelly-home-card','jelly-apple-tv-card','jelly-overview-card'].sort();
 const path=require('node:path');
 // Deliberately cover each schema with typed inputs and distinct linked entities.
 const edits={
@@ -104,10 +105,53 @@ async function run(){
     await page.goto('https://cards.invalid/');
     for(const tag of tags) await page.addScriptTag({path:file(tag),type:'module'});
     await page.addScriptTag({path:file(),type:'module'});
-    assert.deepEqual(await page.evaluate(()=>window.customCards.map(c=>c.type).sort()),tags);
+    assert.deepEqual(await page.evaluate(()=>window.customCards.map(c=>c.type).sort()),collection);
     await page.goto('https://cards.invalid/');
     await page.addScriptTag({path:file(),type:'module'});
-    assert.deepEqual(await page.evaluate(()=>window.customCards.map(c=>c.type).sort()),tags);
+    assert.deepEqual(await page.evaluate(()=>window.customCards.map(c=>c.type).sort()),collection);
+    // Composite cards depend on child widgets in the full collection.
+    await page.evaluate(async types=>{
+      const calls=[];
+      const hass={states:{},connected:true,config:{time_zone:"UTC",unit_system:{temperature:"°C"}},
+        locale:{language:"en"},language:"en",callService:async (...args)=>calls.push(args),
+        callWS:async()=>[],entities:{},devices:{},localize:()=>""};
+      for (const tag of types) {
+        const ctor=customElements.get(tag);
+        const cfg=await ctor.getStubConfig(hass);
+        const card=document.createElement(tag);
+        card.preview=true;
+        await card.setConfig(cfg);
+        card.hass=hass;
+        const editor=await ctor.getConfigElement();
+        editor.hass=hass;
+        editor.setConfig(structuredClone(cfg));
+        document.body.append(card,editor);
+        await new Promise(r=>setTimeout(r,100));
+        if(!card.shadowRoot || !(editor.shadowRoot||editor).childElementCount || calls.length)
+          throw Error(tag+" incomplete preview or editor");
+        card.remove();editor.remove();
+      }
+    },collection.filter(tag=>!tags.includes(tag)));
+    await page.evaluate(async()=>{
+      const layout=document.createElement('jelly-layout-card');
+      const entity_id='vacuum.demo_cleaner';
+      const card={type:'custom:jelly-vacuum-card',entity:entity_id,
+        battery_entity:'sensor.demo_battery',demo_data:true};
+      layout.setConfig({sections:[{kind:'main',columns:1,cards:[{card}]}]});
+      let calls=0;
+      layout.hass={states:{},config:{time_zone:'UTC'},connected:true,callService:()=>calls++};
+      document.body.append(layout);
+      const delay=t=>new Promise(r=>setTimeout(r,t));
+      await delay(400);
+      const demo=layout.shadowRoot.querySelector('jelly-vacuum-card[data-demo]');
+      for(const [action,state] of [['start','cleaning'],['pause','paused'],['return_to_base','returning']]){
+        await demo.hass.callService('vacuum',action,{entity_id});
+        if(demo.hass.states[entity_id].state!==state)throw Error('Simulation failed '+action);
+      }
+      await delay(2700);
+      if(calls || demo.hass.states[entity_id].state!=='docked')throw Error('Isolated dock simulation');
+      layout.remove();
+    });
     assert(!tags.includes('jelly-placeholder-card'));
     for (const source of [null,'jelly-placeholder-card']) {
       if (source) {

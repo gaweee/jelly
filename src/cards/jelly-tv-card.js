@@ -12,7 +12,7 @@ function timecode(seconds) {
   return minutes<60 ? minutes+":"+sec : Math.floor(minutes/60)+":"+String(minutes%60).padStart(2,"0")+":"+sec;
 }
 
-class JellyTVCard extends JellyCardBase {
+export default class JellyTVCard extends JellyCardBase {
   static get cardTag() { return "jelly-tv-card"; }
   static get cardDomains() { return ["media_player"]; }
   static get editorSchema() {

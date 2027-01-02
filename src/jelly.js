@@ -18,3 +18,9 @@ import "./cards/jelly-toggle-card.js";
 import "./cards/jelly-tv-card.js";
 import "./cards/jelly-vacuum-card.js";
 import "./cards/jelly-weather-card.js";
+
+// Composite widgets share the same runtime and child cards.
+import "./h3-pages.js";
+import "./h3-extras.js";
+import "./h3-overview.js";
+import "./h3-extras-tv.js";

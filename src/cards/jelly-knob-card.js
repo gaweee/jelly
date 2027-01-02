@@ -732,7 +732,7 @@ if (!customElements.get("jelly-knob-card")) customElements.define(
       // Center value readout
       const step = this._getStep();
       const decimals = step < 1 ? 1 : 0;
-      if (this.$value) this.$value.textContent = this.config.wall_hvac ? String(value) : value.toFixed(decimals);
+      if (this.$value) this.$value.textContent = this.config.wall_hvac && !this.config.show_step_precision ? String(value) : value.toFixed(decimals);
       if (this.$unit) this.$unit.textContent = unit;
     }
 

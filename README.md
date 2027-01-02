@@ -11,7 +11,23 @@ Install the full collection or one card. Every card includes its own visual edit
 
 A standalone module needs no other Jelly file. Pick one distribution per card to avoid carrying old versions. The first registered definition stays active until the browser reloads.
 
-## Card catalog
+## Build a wall dashboard
+
+Use the full collection for these five widgets. They share the same child cards, editors and styling.
+
+| Widget | What it does |
+|---|---|
+| Jelly Pages | One header, clock, tabs, page dots and swipe surface. Add, hide and reorder pages. Choose a start page and whether inactive pages sleep. |
+| Jelly Layout | Place widgets in a grid with visual row, column and span controls. Choose a free grid, four rows or a utility strip. The same editor is built into Pages. |
+| Jelly Overview | A fixed living, dining and kitchen arrangement. Choose your own light groups, climate units, covers, media player, optional entry buttons, scenes and images. |
+| Jelly Home | Select outdoor louvers, a quiz or an agenda. Quiz and agenda are experimental. The agenda reads a calendar only when you configure one. |
+| Jelly Apple TV | Choose a player or a unique device name. Optional local artwork and metadata sensors supplement the player state. |
+
+For a first panel, add **Jelly Pages** to a panel view. Pick a page, set a short path and title, choose a layout and add a widget. Select the widget in the grid to change its size or edit its settings. Save and reopen the card to check the result. Use **+ Single widget** for a page devoted to Overview. Keep URL sync off for a card embedded in a normal dashboard. See [installation notes](INSTALL.md) for deep links.
+
+Keep device IDs, destinations and artwork in your own installation. A local image URL must be reachable by the tablet. Files served by Home Assistant under `/local/` can be read without signing in. Keep sensitive images out of that folder. For entry controls, only select authorized UniFi Access buttons and restrict access in Home Assistant. A hidden page or a kiosk is not an access control.
+
+## Standalone card catalog
 
 | Picker name | Standalone filename | Visual setup |
 |---|---|---|
